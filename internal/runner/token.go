@@ -51,7 +51,7 @@ func (s *ServiceTokens) Token(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("service token: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("service token: %s: %s", resp.Status, strings.TrimSpace(string(body)))

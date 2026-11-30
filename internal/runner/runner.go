@@ -66,7 +66,7 @@ func (r *Runner) RunAgent(ctx context.Context, in Input) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("workspace: %w", err)
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	repo := filepath.Join(dir, "repo")
 	g := git{token: in.Token}
 

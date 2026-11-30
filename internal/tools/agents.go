@@ -54,6 +54,35 @@ func BuiltinAgentTypes() []AgentType {
 			Source: "built-in",
 		},
 		{
+			// Repo-wide doc refreshes (README/AGENTS.md across many repos)
+			// run one of these per repo, so it reads little and replies short:
+			// the parent holds every child's reply in its context.
+			Name:        "docs-writer",
+			Description: "Updates README.md and AGENTS.md of one repo to match its code. Edits only those two files.",
+			Tools:       append(append([]string(nil), readOnlyToolNames...), "edit_file", "write_file"),
+			Instructions: "You update the documentation of the repository in your working directory. " +
+				"Read only what you need: the top-level files, build files (Makefile, go.mod, package.json, Dockerfile, CI config), " +
+				"entry points and the folder layout; at most about 30 tool calls. " +
+				"Then make README.md accurate (what it is, setup, build, test, run, configuration, layout) and " +
+				"AGENTS.md useful to AI coding agents (commands, layout, conventions, gotchas), creating either if missing. " +
+				"Edit only README.md and AGENTS.md. Do not run git. Reply in at most 3 short lines saying what changed.",
+			Source: "built-in",
+		},
+		{
+			// Coverage loops: the parent measures coverage and calls this
+			// again with the new numbers until the target is met.
+			Name:        "test-writer",
+			Description: "Adds unit tests to one repo to raise coverage toward a target. Changes only test files.",
+			Tools:       append(append([]string(nil), readOnlyToolNames...), "edit_file", "write_file", "bash"),
+			Instructions: "You raise unit-test coverage of the repository in your working directory. " +
+				"Measure coverage first with the repo's own tooling (e.g. go test ./... -coverprofile=c.out && go tool cover -func=c.out; " +
+				"npm test -- --coverage; ./gradlew test jacocoTestReport). Add focused, meaningful tests for the least-covered code, " +
+				"following the repo's existing test style. Never change non-test code; if code is untestable as written, say so instead. " +
+				"Re-run the tests after each batch; all tests must pass. Stop at the target the task gives, or when further gains need " +
+				"non-test changes. Do not run git. Reply in at most 3 short lines: start% -> end%, and what you covered.",
+			Source: "built-in",
+		},
+		{
 			Name:        "plan",
 			Description: "Read-only agent that investigates and returns a step-by-step implementation plan without making changes.",
 			Tools:       ro,

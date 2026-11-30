@@ -75,7 +75,7 @@ func TestLoadAgentTypes_ProjectOverridesUserAndBadFilesSkipped(t *testing.T) {
 		by[a.Name] = a
 		names = append(names, a.Name)
 	}
-	if want := []string{"explore", "general", "plan", "reviewer"}; !reflect.DeepEqual(names, want) {
+	if want := []string{"docs-writer", "explore", "general", "plan", "reviewer", "test-writer"}; !reflect.DeepEqual(names, want) {
 		t.Errorf("names = %q, want %q (sorted)", names, want)
 	}
 	if by["reviewer"].Description != "project version" {
@@ -143,7 +143,7 @@ func TestTaskSchemaListsAgentTypes(t *testing.T) {
 	if err := json.Unmarshal(s.Function.Parameters, &params); err != nil {
 		t.Fatalf("parameters are not valid JSON: %v", err)
 	}
-	if got := params.Properties["subagent_type"].Enum; len(got) != 4 || got[3] != "reviewer" {
+	if got := params.Properties["subagent_type"].Enum; len(got) != len(BuiltinAgentTypes())+1 || got[len(got)-1] != "reviewer" {
 		t.Errorf("enum = %q", got)
 	}
 }
@@ -164,5 +164,27 @@ func TestFilterSchemas(t *testing.T) {
 	}
 	if !slices.Contains(dropped, "bash") || slices.Contains(dropped, "read_file") {
 		t.Errorf("dropped = %q", dropped)
+	}
+}
+
+func TestBuiltinWriters_StayInTheirLane(t *testing.T) {
+	by := map[string]AgentType{}
+	for _, a := range BuiltinAgentTypes() {
+		by[a.Name] = a
+	}
+	docs, tests := by["docs-writer"], by["test-writer"]
+	if docs.Name == "" || tests.Name == "" {
+		t.Fatal("docs-writer and test-writer should be built in")
+	}
+	if slices.Contains(docs.Tools, "bash") {
+		t.Error("docs-writer edits two Markdown files; it should not run commands")
+	}
+	if !slices.Contains(tests.Tools, "bash") || !slices.Contains(tests.Tools, "edit_file") {
+		t.Error("test-writer must run tests and edit test files")
+	}
+	for _, a := range []AgentType{docs, tests} {
+		if !strings.Contains(a.Instructions, "Do not run git") {
+			t.Errorf("%s: the parent owns branches and commits", a.Name)
+		}
 	}
 }

@@ -1246,6 +1246,7 @@ func agenticLoopTUI(
 	if maxContextTokens <= 0 {
 		maxContextTokens = defaultCompactionThreshold
 	}
+	tools.SetTaskModel(model)
 
 	// Generate a chat title from the first user prompt on new sessions (#182).
 	// Fire-and-forget: title generation failure is silently ignored.
@@ -1986,10 +1987,11 @@ func executeTools(
 
 	// Check whether all tools can run without interactive approval.
 	// Denied tools return immediately (no dialog); allow-matched tools skip the prompt.
-	allAutoApproved := autoApply
-	if !allAutoApproved {
-		allAutoApproved = true
-		for _, tc := range toolCalls {
+	unprompted := func(calls []ui.ToolCallEvent) bool {
+		if autoApply {
+			return true
+		}
+		for _, tc := range calls {
 			action := tools.CheckPermissions(allow, deny, tc.Name, tc.Arguments)
 			if action == tools.PermitDeny || action == tools.PermitAuto || sessionAllow.contains(tc.Name, tc.Arguments) {
 				continue
@@ -1999,34 +2001,43 @@ func executeTools(
 			}
 			needsApproval := tools.NeedsApproval(tc.Name) || mcp.IsMCPTool(tc.Name) || plugins.IsPluginTool(tc.Name)
 			if needsApproval && (tc.Name != "bash" || !tools.IsSafeBashCommand(tc.Arguments)) {
-				allAutoApproved = false
-				break
+				return false
 			}
 		}
-	}
-
-	if !allAutoApproved {
-		// Sequential: approval dialogs must not overlap.
-		results := make([]toolResult, len(toolCalls))
-		for i, tc := range toolCalls {
-			r, e := executeWithApprovalTUI(tc, allow, deny, autoApply, planMode, sessionAllow, auditLog, hookRunner, mcpMgr, pluginMgr, p, ch)
-			results[i] = toolResult{result: r, err: e}
-		}
-		return results
+		return true
 	}
 
 	// Parallel: all tools are auto-approved — run concurrently, collect in order.
-	results := make([]toolResult, len(toolCalls))
-	var wg sync.WaitGroup
-	for i, tc := range toolCalls {
-		wg.Add(1)
-		go func(idx int, t ui.ToolCallEvent) {
-			defer wg.Done()
-			r, e := executeWithApprovalTUI(t, allow, deny, true, planMode, sessionAllow, auditLog, hookRunner, mcpMgr, pluginMgr, p, ch)
-			results[idx] = toolResult{result: r, err: e}
-		}(i, tc)
+	runParallel := func(calls []ui.ToolCallEvent, results []toolResult) {
+		var wg sync.WaitGroup
+		for i, tc := range calls {
+			wg.Add(1)
+			go func(idx int, t ui.ToolCallEvent) {
+				defer wg.Done()
+				r, e := executeWithApprovalTUI(t, allow, deny, true, planMode, sessionAllow, auditLog, hookRunner, mcpMgr, pluginMgr, p, ch)
+				results[idx] = toolResult{result: r, err: e}
+			}(i, tc)
+		}
+		wg.Wait()
 	}
-	wg.Wait()
+
+	results := make([]toolResult, len(toolCalls))
+	if unprompted(toolCalls) {
+		runParallel(toolCalls, results)
+		return results
+	}
+
+	// Sequential: approval dialogs must not overlap. Once an answer such as
+	// "don't ask again for task" covers every call still waiting, the rest of
+	// the round runs in parallel.
+	for i, tc := range toolCalls {
+		if i > 0 && len(toolCalls)-i > 1 && unprompted(toolCalls[i:]) {
+			runParallel(toolCalls[i:], results[i:])
+			break
+		}
+		r, e := executeWithApprovalTUI(tc, allow, deny, autoApply, planMode, sessionAllow, auditLog, hookRunner, mcpMgr, pluginMgr, p, ch)
+		results[i] = toolResult{result: r, err: e}
+	}
 	return results
 }
 

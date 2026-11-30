@@ -42,7 +42,7 @@ func TestThinkingCollapsedLiveThenDoneThenExpanded(t *testing.T) {
 
 	m.handleStreamEvent(StreamEvent{Kind: "chunk", Chunk: "ANSWER"})
 	conv = m.renderLive()
-	if !strings.Contains(conv, "Thought for") || !strings.Contains(conv, "ctrl+o") {
+	if !strings.Contains(conv, "Thought for") || !strings.Contains(conv, expandArrow) {
 		t.Errorf("finished thinking should collapse to a summary:\n%s", conv)
 	}
 	if m.messages[len(m.messages)-1].Content != "ANSWER" {

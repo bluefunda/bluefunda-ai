@@ -49,3 +49,32 @@ func TestTaskArgs_NoDenyRules(t *testing.T) {
 		t.Errorf("args = %q, want %q", got, want)
 	}
 }
+
+func TestTaskArgs_InheritsParentModel(t *testing.T) {
+	defer SetTaskModel("")
+	SetTaskModel("openai")
+	has := func(args []string, model string) bool {
+		for i := range args[:len(args)-1] {
+			if args[i] == "--model" && args[i+1] == model {
+				return true
+			}
+		}
+		return false
+	}
+	if args := taskArgs(AgentType{Name: "docs-writer"}, "p", 0, false); !has(args, "openai") {
+		t.Errorf("a child with no model of its own should use the parent's: %q", args)
+	}
+	if args := taskArgs(AgentType{Name: "x", Model: "fast"}, "p", 0, false); !has(args, "fast") || has(args, "openai") {
+		t.Errorf("an agent type's own model wins: %q", args)
+	}
+}
+
+func TestChildError_PrefersErrorLineOverUsage(t *testing.T) {
+	stderr := "Error: unknown flag: --bogus\nUsage:\n  bai [flags]\n\nFlags:\n      --disallowed-tools strings   Tool rules to block\n"
+	if got := childError(stderr); got != "unknown flag: --bogus" {
+		t.Errorf("childError() = %q", got)
+	}
+	if got := childError("  plain failure \n"); got != "plain failure" {
+		t.Errorf("childError() = %q", got)
+	}
+}

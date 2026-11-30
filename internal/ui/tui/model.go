@@ -15,6 +15,7 @@ import (
 
 	"github.com/bluefunda/bluefunda-ai/internal/app"
 	"github.com/bluefunda/bluefunda-ai/internal/memory"
+	"github.com/bluefunda/bluefunda-ai/internal/ui"
 )
 
 // ──────────────────────────────────────────────
@@ -311,6 +312,14 @@ type Model struct {
 	streamStop   chan struct{} // closed to interrupt the current turn without quitting
 	spinnerIdx   int
 	liveUsagePct float64 // live usage % updated every ~25 tokens during streaming (0 = inactive)
+	turnStart    time.Time
+	turnFailed   bool // the turn ended in an error; queued messages go back to the input
+
+	// queued holds messages sent with Enter while a turn runs; they are sent
+	// together when it finishes, as in Claude Code.
+	queued []string
+
+	lastCtrlC time.Time // Ctrl+C on an empty input: a second press within exitConfirm quits
 
 	// Approval prompt (tool confirmation)
 	pendingApproval  *ApprovalRequestMsg
@@ -422,10 +431,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.printing = false
 		return m.flushScrollback()
 	}
+	wasStreaming := m.streaming
 	next, cmd := m.update(msg)
 	nm, ok := next.(Model)
 	if !ok {
 		return next, cmd
+	}
+	if wasStreaming && !nm.streaming && len(nm.queued) > 0 && nm.pendingApproval == nil {
+		var sendCmd tea.Cmd
+		nm, sendCmd = nm.releaseQueue()
+		cmd = tea.Batch(cmd, sendCmd)
 	}
 	nm, printCmd := nm.flushScrollback()
 	return nm, tea.Batch(cmd, printCmd)
@@ -490,7 +505,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		if msg.Err != nil {
-			m.messages = append(m.messages, newSystemMessage("Error: "+msg.Err.Error()))
+			m.turnFailed = true
+			m.messages = append(m.messages, newSystemMessage("Error: "+ui.ProviderError(msg.Err.Error())))
 		}
 		m.textarea.Focus()
 		cmds = append(cmds, textarea.Blink)
@@ -639,11 +655,25 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				for range ch {
 				}
 			}(m.streamCh)
+			m.restoreQueue()
 			m.textarea.Focus()
-			return m, nil
+			return m.handleResize(), nil
 		}
-		m.quit = true
-		return m, tea.Quit
+		// As in Claude Code: the first press clears the input, a second
+		// press on an empty input within exitConfirm quits.
+		if m.textarea.Value() != "" {
+			m.textarea.Reset()
+			m.showSlash, m.showMention = false, false
+			m.historyIdx = -1
+			m.lastCtrlC = time.Time{}
+			return m.handleResize(), nil
+		}
+		if time.Since(m.lastCtrlC) < exitConfirm {
+			m.quit = true
+			return m, tea.Quit
+		}
+		m.lastCtrlC = time.Now()
+		return m, nil
 
 	case "ctrl+d":
 		if m.textarea.Value() == "" {
@@ -701,7 +731,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.acceptSlashCommand()
 		}
 		if m.streaming {
-			return m, nil
+			return m.queueInput(), nil
 		}
 		return m.submitInput()
 
@@ -765,6 +795,14 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.showSlash {
 			m.showSlash = false
 			return m, nil
+		}
+		// Esc on an empty input takes the last queued message back to edit.
+		if m.streaming && m.textarea.Value() == "" && len(m.queued) > 0 {
+			last := len(m.queued) - 1
+			m.textarea.SetValue(m.queued[last])
+			m.textarea.CursorEnd()
+			m.queued = m.queued[:last]
+			return m.handleResize(), nil
 		}
 		// Esc Esc on an empty input opens /rewind, as in Claude Code.
 		if !m.streaming && m.textarea.Value() == "" && m.cfg.RewindFn != nil {
@@ -849,6 +887,7 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 	// The user message goes to scrollback with the rest of the conversation.
 	m.messages = append(m.messages, newUserMessage(input))
 	m.streaming = true
+	m.turnStart, m.turnFailed = time.Now(), false
 
 	isNew := m.isNewChat
 	m.isNewChat = false
@@ -857,6 +896,54 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 	m.streamStop = make(chan struct{})
 	m.streamCh = m.submitFn(m.cfg.ChatID, m.cfg.Model, input, isNew)
 	return m, waitForStreamEvent(m.streamCh, m.streamStop)
+}
+
+// exitConfirm is how soon a second Ctrl+C on an empty input must follow the
+// first to quit.
+const exitConfirm = 2 * time.Second
+
+// queueInput takes what is typed while a turn runs and holds it until the
+// turn ends (Enter while streaming).
+func (m Model) queueInput() Model {
+	input := strings.TrimSpace(m.textarea.Value())
+	if input == "" {
+		return m
+	}
+	m.queued = append(m.queued, input)
+	m.textarea.Reset()
+	m.showSlash, m.showMention = false, false
+	m.historyIdx = -1
+	return m.handleResize()
+}
+
+// restoreQueue puts queued messages back into the input, ahead of anything
+// typed since, so nothing is lost when the turn is interrupted or fails.
+func (m *Model) restoreQueue() {
+	if len(m.queued) == 0 {
+		return
+	}
+	parts := append(m.queued, m.textarea.Value())
+	m.queued = nil
+	m.textarea.SetValue(strings.TrimSpace(strings.Join(parts, "\n")))
+	m.textarea.CursorEnd()
+}
+
+// releaseQueue runs when a turn ends with messages queued: after a clean
+// finish they are sent together as the next turn, keeping any draft in the
+// input; after a failure they go back into the input instead.
+func (m Model) releaseQueue() (Model, tea.Cmd) {
+	if m.turnFailed {
+		m.restoreQueue()
+		return m.handleResize(), nil
+	}
+	draft := m.textarea.Value()
+	m.textarea.SetValue(strings.Join(m.queued, "\n\n"))
+	m.queued = nil
+	next, cmd := m.submitInput()
+	nm := next.(Model)
+	nm.textarea.SetValue(draft)
+	nm.textarea.CursorEnd()
+	return nm.handleResize(), cmd
 }
 
 func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
@@ -985,6 +1072,7 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 		}
 		m.messages = append(m.messages, newUserMessage(prompt))
 		m.streaming = true
+		m.turnStart, m.turnFailed = time.Now(), false
 		m.streamStop = make(chan struct{})
 		m.streamCh = ch
 		return m, waitForStreamEvent(m.streamCh, m.streamStop)
@@ -1196,6 +1284,7 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 				// the expanded prompt.
 				m.messages = append(m.messages, newUserMessage(input))
 				m.streaming = true
+				m.turnStart, m.turnFailed = time.Now(), false
 				isNew := m.isNewChat
 				m.isNewChat = false
 				m.streamCh = m.submitFn(m.cfg.ChatID, m.cfg.Model, prompt, isNew)
@@ -1362,11 +1451,11 @@ func helpText() string {
 		"",
 		"  Keyboard shortcuts",
 		"  ─────────────────────────────────",
-		"  Enter          Send message",
+		"  Enter          Send message (queued while a turn runs; Esc edits the last one)",
 		"  Shift+Enter    New line",
 		"  Up/Down        Navigate input history",
 		"  Ctrl+L         Clear screen",
-		"  Ctrl+C          Interrupt turn (or quit when idle)",
+		"  Ctrl+C          Interrupt turn, else clear the input; twice on an empty input quits",
 		"  Ctrl+D          Quit",
 		"  Ctrl+Y          Copy last response",
 		"  Ctrl+O          Show/hide thinking and narration between tool calls",
@@ -1683,6 +1772,7 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 		// Finish any in-flight assistant message; if it has no content (pre-block),
 		// remove it so there's no blank bubble.
 		m.streaming = false
+		m.turnFailed = true
 		if last := len(m.messages) - 1; last >= 0 && m.messages[last].Role == RoleAssistant {
 			m.messages[last].finishStreaming()
 			if m.messages[last].Content == "" && len(m.messages[last].ToolEvents) == 0 {
@@ -1707,7 +1797,8 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 
 	case "error":
 		m.streaming = false
-		m.messages = append(m.messages, newSystemMessage("Error: "+ev.ErrMsg))
+		m.turnFailed = true
+		m.messages = append(m.messages, newSystemMessage("Error: "+ui.ProviderError(ev.ErrMsg)))
 		m.textarea.Focus()
 
 	case "done":

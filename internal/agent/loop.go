@@ -123,6 +123,7 @@ func resolveModelAlias(alias string) string {
 // to history, runs up to MaxTurns iterations, and returns the final history.
 func RunLoop(ctx context.Context, opts LoopOptions) ([]Message, error) {
 	opts.Model = resolveModelAlias(opts.Model)
+	tools.SetTaskModel(opts.Model)
 	if opts.MaxTurns <= 0 {
 		opts.MaxTurns = defaultMaxTurns
 	}

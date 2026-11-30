@@ -95,7 +95,7 @@ func (m *Model) printDetails() tea.Cmd {
 		if msg.Thinking == "" && len(msg.ToolEvents) == 0 && msg.narrationEnd == 0 {
 			return nil // nothing was collapsed
 		}
-		head := "\n  " + m.theme.ToolDim.Render("── last response in full (ctrl+o to collapse new ones) ──")
+		head := "\n  " + m.theme.ToolDim.Render(collapseArrow+" last response in full")
 		return tea.Println(m.fitWidth(head + m.renderMessageAt(i, m.contentWidth())))
 	}
 	return nil

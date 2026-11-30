@@ -131,6 +131,15 @@ func bffConn() (*caigrpc.Conn, *config.Config, error) {
 // bffConnTo is bffConn for the backend that target picks from the config.
 func bffConnTo(target func(*config.Config) string) (*caigrpc.Conn, *config.Config, error) {
 	cfg := loadConfig()
+	// BAI_TOKEN_COMMAND prints an access token on demand, for headless runs
+	// that outlive one token (e.g. bai-runner's short-lived service tokens).
+	if command := app.Getenv("TOKEN_COMMAND"); command != "" {
+		conn, err := caigrpc.Dial(target(cfg), caigrpc.NewFuncTokenSource(caigrpc.CommandTokens(command)))
+		if err != nil {
+			return nil, cfg, err
+		}
+		return conn, cfg, nil
+	}
 	if cfg.Auth.AccessToken == "" {
 		return nil, cfg, fmt.Errorf("not signed in — run `%s login`", app.Current().Name)
 	}

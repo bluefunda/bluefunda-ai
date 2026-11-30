@@ -12,6 +12,7 @@ on:
         type: choice
         options:
           - abaper
+          - bai-runner
           - bluefunda-ai
       tag:
         description: Image tag (e.g. v1.62.3); :latest is always pushed too
@@ -37,7 +38,7 @@ jobs:
     with:
       tag: ${{ inputs.tag }}
       image-name: ${{ inputs.image }}
-      file: ${{ inputs.image == 'abaper' && 'abaper/Dockerfile' || 'Dockerfile' }}
+      file: ${{ inputs.image == 'abaper' && 'abaper/Dockerfile' || inputs.image == 'bai-runner' && 'runner/Dockerfile' || 'Dockerfile' }}
       build-args: |
         VERSION=${{ inputs.tag }}
         GO_VERSION=${{ needs.go-version.outputs.version }}

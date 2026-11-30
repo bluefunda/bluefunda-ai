@@ -90,6 +90,26 @@ jobs:
     secrets:
       GH_PAT: ${{ secrets.GH_PAT }}
 
+  # ghcr.io/bluefunda/bai-runner: runs background agent runs on the agents
+  # node (polls trm-worker's cai-agents-run task queue). Production pins a tag
+  # in bluefunda/gitops; bump it there to deploy a release.
+  docker-bai-runner:
+    needs: [release, go-version]
+    if: ${{ needs.release.outputs.release_created }}
+    uses: bluefunda/release-foundry/.github/workflows/docker-deploy.yml@main
+    permissions:
+      contents: read
+      packages: write
+    with:
+      tag: ${{ needs.release.outputs.tag_name }}
+      image-name: bai-runner
+      file: runner/Dockerfile
+      build-args: |
+        VERSION=${{ needs.release.outputs.tag_name }}
+        GO_VERSION=${{ needs.go-version.outputs.version }}
+    secrets:
+      GH_PAT: ${{ secrets.GH_PAT }}
+
   release-notes:
     needs: [release, goreleaser]
     if: ${{ needs.release.outputs.release_created }}

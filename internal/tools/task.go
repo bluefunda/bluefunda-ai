@@ -252,3 +252,18 @@ func (b *tailBuffer) String() string {
 	defer b.mu.Unlock()
 	return strings.ToValidUTF8(string(b.buf), "")
 }
+
+// AgentCommandArgs returns the bai arguments that run agentType ("" = the
+// default) headless on prompt: the same command line the task tool gives a
+// subagent, so a server runner and a local subagent behave alike. model, if
+// set, is used unless the agent type names its own.
+func AgentCommandArgs(agentType, model, prompt string, maxTurns int) ([]string, error) {
+	agent, err := lookupAgentType(agentType)
+	if err != nil {
+		return nil, err
+	}
+	if agent.Model == "" {
+		agent.Model = model
+	}
+	return taskArgs(agent, prompt, maxTurns, false), nil
+}

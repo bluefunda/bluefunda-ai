@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.72.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.71.0...v1.72.0) (2026-11-30)
+
+
+### Features
+
+* **tui:** Claude Code-style input, live status and clearer errors ([#428](https://github.com/bluefunda/bluefunda-ai/issues/428)) ([56d81ab](https://github.com/bluefunda/bluefunda-ai/commit/56d81abeae33899317f6a1658ad08ddbae3b25fe))
+
 ## [1.71.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.70.1...v1.71.0) (2026-11-25)
 
 

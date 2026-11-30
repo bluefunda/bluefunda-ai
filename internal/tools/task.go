@@ -22,6 +22,28 @@ var (
 	taskDisallowed   []string
 )
 
+// taskModel is the parent's current model, used by children whose agent type
+// names none — otherwise a child falls back to the config default, which may
+// be a model the user just switched away from (e.g. one over its usage limit).
+var taskModel struct {
+	sync.RWMutex
+	name string
+}
+
+// SetTaskModel records the model task children inherit. Called at the start
+// of each turn, so a /model switch reaches the next subagent.
+func SetTaskModel(model string) {
+	taskModel.Lock()
+	defer taskModel.Unlock()
+	taskModel.name = model
+}
+
+func inheritedTaskModel() string {
+	taskModel.RLock()
+	defer taskModel.RUnlock()
+	return taskModel.name
+}
+
 // SetTaskDisallowedTools records the deny rules task children must inherit.
 func SetTaskDisallowedTools(rules []string) {
 	taskDisallowedMu.Lock()
@@ -66,8 +88,10 @@ func taskArgs(agent AgentType, prompt string, maxTurns int, useWorktree bool) []
 		}
 		args = append(args, "--tools="+strings.Join(fields, ","))
 	}
-	if agent.Model != "" {
-		args = append(args, "--model", agent.Model)
+	if model := agent.Model; model != "" {
+		args = append(args, "--model", model)
+	} else if model := inheritedTaskModel(); model != "" {
+		args = append(args, "--model", model)
 	}
 	if maxTurns > 0 {
 		args = append(args, "--max-turns", fmt.Sprintf("%d", maxTurns))
@@ -141,7 +165,7 @@ func RunTask(ctx context.Context, agent AgentType, prompt, workDir string, maxTu
 		return "", fmt.Errorf("task timed out after %s", taskTimeout)
 	}
 	if waitErr != nil && len(textParts) == 0 {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+		if msg := childError(stderr.String()); msg != "" {
 			return "", fmt.Errorf("subagent failed: %w: %s", waitErr, msg)
 		}
 		return "", fmt.Errorf("subagent failed: %w", waitErr)
@@ -195,6 +219,18 @@ func activityLine(name, inputJSON string) string {
 }
 
 // tailBuffer keeps the last max bytes written to it.
+// childError picks what to report from a failed child's stderr: its
+// "Error: ..." line when there is one (a flag error is followed by the whole
+// usage text, which would otherwise fill the tail), else the tail itself.
+func childError(stderr string) string {
+	for _, line := range strings.Split(stderr, "\n") {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "Error:") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "Error:"))
+		}
+	}
+	return strings.TrimSpace(stderr)
+}
+
 type tailBuffer struct {
 	mu  sync.Mutex
 	max int

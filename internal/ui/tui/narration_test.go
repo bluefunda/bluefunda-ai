@@ -23,7 +23,7 @@ func TestSplitNarration(t *testing.T) {
 	if answer != "All tests pass." {
 		t.Errorf("answer = %q", answer)
 	}
-	if got := narrationSummary(narration); !strings.Contains(got, "2 lines") || !strings.Contains(got, "ctrl+o") {
+	if got := narrationSummary(narration); !strings.Contains(got, "2 lines") || !strings.Contains(got, expandArrow) {
 		t.Errorf("summary = %q", got)
 	}
 }

@@ -264,16 +264,151 @@ func TestWindowResize(t *testing.T) {
 
 // ── Ctrl+C behaviour ──────────────────────────────────────────────────────────
 
-func TestCtrlC_Idle_Quits(t *testing.T) {
+func TestCtrlC_Idle_QuitsOnSecondPress(t *testing.T) {
 	m := newTestModel("")
 	m.streaming = false
 
-	m2, cmd := update(m, tea.KeyMsg{Type: tea.KeyCtrlC})
-	if !m2.quit {
-		t.Error("Ctrl+C when idle should set quit=true")
+	m, _ = update(m, tea.KeyMsg{Type: tea.KeyCtrlC})
+	if m.quit {
+		t.Fatal("the first Ctrl+C on an empty input should only arm the exit")
 	}
-	if cmd == nil {
-		t.Error("Ctrl+C when idle should return tea.Quit cmd")
+	if !strings.Contains(m.renderFooter(), "Press Ctrl+C again to exit") {
+		t.Error("footer should say a second Ctrl+C exits")
+	}
+	m2, cmd := update(m, tea.KeyMsg{Type: tea.KeyCtrlC})
+	if !m2.quit || cmd == nil {
+		t.Error("a second Ctrl+C within the window should quit")
+	}
+}
+
+func TestCtrlC_Idle_StaleFirstPressDoesNotQuit(t *testing.T) {
+	m := newTestModel("")
+	m.lastCtrlC = time.Now().Add(-exitConfirm - time.Second)
+	m, _ = update(m, tea.KeyMsg{Type: tea.KeyCtrlC})
+	if m.quit {
+		t.Error("a Ctrl+C long after the first should arm the exit again, not quit")
+	}
+}
+
+func TestCtrlC_WithText_ClearsInput(t *testing.T) {
+	m := newTestModel("")
+	m.textarea.SetValue("half-typed prompt")
+
+	m, _ = update(m, tea.KeyMsg{Type: tea.KeyCtrlC})
+	if m.quit {
+		t.Fatal("Ctrl+C with text in the input should clear it, not quit")
+	}
+	if got := m.textarea.Value(); got != "" {
+		t.Errorf("input = %q, want it cleared", got)
+	}
+}
+
+// ── Queued messages ──────────────────────────────────────────────────────────
+
+func streamingModel() Model {
+	m := newTestModel("")
+	m.streaming = true
+	m.turnStart = time.Now()
+	m.streamStop = make(chan struct{})
+	ch := make(chan StreamEvent)
+	close(ch)
+	m.streamCh = ch
+	m.messages = append(m.messages, newAssistantMessage())
+	return m
+}
+
+func typeAndEnter(m Model, text string) Model {
+	m.textarea.SetValue(text)
+	m, _ = update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	return m
+}
+
+func TestEnterWhileStreaming_Queues(t *testing.T) {
+	m := typeAndEnter(streamingModel(), "next question")
+	if len(m.queued) != 1 || m.queued[0] != "next question" || m.textarea.Value() != "" {
+		t.Fatalf("queued = %q, input = %q; want the message queued and the input cleared", m.queued, m.textarea.Value())
+	}
+	if !strings.Contains(m.View(), "queued: next question") {
+		t.Error("the queued message should show above the input")
+	}
+}
+
+func TestQueuedMessages_SentWhenTurnEnds(t *testing.T) {
+	var sent string
+	m := streamingModel()
+	m.submitFn = func(_, _, input string, _ bool) <-chan StreamEvent {
+		sent = input
+		ch := make(chan StreamEvent)
+		close(ch)
+		return ch
+	}
+	m = typeAndEnter(m, "first")
+	m = typeAndEnter(m, "second")
+	m.textarea.SetValue("draft")
+
+	m, _ = update(m, StreamEvent{Kind: "done"})
+	if sent != "first\n\nsecond" {
+		t.Errorf("sent %q, want both queued messages as one turn", sent)
+	}
+	if !m.streaming || len(m.queued) != 0 {
+		t.Errorf("streaming=%v queued=%q; want a new turn and an empty queue", m.streaming, m.queued)
+	}
+	if got := m.textarea.Value(); got != "draft" {
+		t.Errorf("input = %q, want the unsent draft kept", got)
+	}
+}
+
+func TestQueuedMessages_BackToInputOnInterrupt(t *testing.T) {
+	m := typeAndEnter(streamingModel(), "queued one")
+	m, _ = update(m, tea.KeyMsg{Type: tea.KeyCtrlC})
+	if m.streaming || len(m.queued) != 0 || m.textarea.Value() != "queued one" {
+		t.Errorf("streaming=%v queued=%q input=%q; want the queue moved back into the input",
+			m.streaming, m.queued, m.textarea.Value())
+	}
+}
+
+func TestQueuedMessages_BackToInputOnError(t *testing.T) {
+	m := typeAndEnter(streamingModel(), "queued one")
+	m, _ = update(m, StreamEvent{Kind: "error", ErrMsg: "boom"})
+	if m.streaming || len(m.queued) != 0 || m.textarea.Value() != "queued one" {
+		t.Errorf("streaming=%v queued=%q input=%q; want the queue back in the input after an error",
+			m.streaming, m.queued, m.textarea.Value())
+	}
+}
+
+func TestEscWhileStreaming_EditsLastQueued(t *testing.T) {
+	m := typeAndEnter(streamingModel(), "one")
+	m = typeAndEnter(m, "two")
+	m, _ = update(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if len(m.queued) != 1 || m.textarea.Value() != "two" {
+		t.Errorf("queued=%q input=%q; want the last queued message back in the input", m.queued, m.textarea.Value())
+	}
+}
+
+// ── Activity line ────────────────────────────────────────────────────────────
+
+func TestActivityLine_ShowsProgressWithoutCtrlO(t *testing.T) {
+	m := streamingModel()
+	m.turnStart = time.Now().Add(-75 * time.Second)
+	a := &m.messages[len(m.messages)-1]
+	a.ToolEvents = []ToolEvent{
+		{Kind: ToolCall, ID: "1", Name: "task", Args: `{"prompt":"docs for apollo-mcp"}`},
+		{Kind: ToolCall, ID: "2", Name: "task", Args: `{"prompt":"docs for bff"}`},
+		{Kind: ToolCall, ID: "3", Name: "task", Args: `{"prompt":"docs for cai-bff"}`},
+		{Kind: ToolStart, ID: "1", Name: "task"},
+		{Kind: ToolExec, ID: "1", Name: "task", Status: "ok"},
+		{Kind: ToolStart, ID: "2", Name: "task"},
+		{Kind: ToolActivity, ID: "2", Name: "task", Summary: "12 tool calls · read_file main.go"},
+	}
+	line := m.renderActivity()
+	for _, want := range []string{"Working 1m15s", "1 done", "1 running", "1 queued", "task: 12 tool calls"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("activity line %q is missing %q", line, want)
+		}
+	}
+	m.streaming = false
+	if m.renderActivity() != "" {
+		t.Error("no activity line when idle")
 	}
 }
 

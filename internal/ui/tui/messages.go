@@ -195,7 +195,7 @@ func narrationSummary(narration string) string {
 	if lines == 1 {
 		unit = "line"
 	}
-	return fmt.Sprintf("✻ %d %s of narration hidden (ctrl+o to expand)", lines, unit)
+	return fmt.Sprintf("✻ %d %s of narration hidden %s", lines, unit, expandArrow)
 }
 
 // finishStreaming marks the message as no longer streaming.
@@ -308,25 +308,35 @@ func toolRows(events []ToolEvent) []toolRow {
 	return rows
 }
 
+// expandArrow marks folded detail (thinking, narration, finished tool
+// calls) and collapseArrow expanded detail; Ctrl+O toggles them, as the
+// footer says, so the lines need no "(ctrl+o to expand)" text.
+const (
+	expandArrow   = "▸"
+	collapseArrow = "▾"
+)
+
 // collapsedToolRows is how many finished calls are still listed one per
 // line while collapsed; more than that fold into one summary line.
 const collapsedToolRows = 2
 
 // renderToolRows draws a message's tool calls. Expanded (Ctrl+O), every call
 // gets a line. Collapsed, as in Claude Code, finished calls fold into one
-// line ("ran 4 commands, read 3 files · 1 failed") and only calls still
-// running are listed.
+// line ("ran 4 commands, read 3 files · 1 failed"); calls still running and
+// calls that failed, with their error, stay listed so a failure never needs
+// Ctrl+O to be seen.
 func renderToolRows(events []ToolEvent, expanded bool, width int, th Theme) string {
 	rows, todos := splitTodoRows(toolRows(events))
 	if len(rows) == 0 {
 		return renderTodos(todos, width, th)
 	}
-	var done, running []toolRow
+	var done, shown []toolRow // shown: still listed when collapsed
 	for _, r := range rows {
 		if r.done {
 			done = append(done, r)
-		} else {
-			running = append(running, r)
+		}
+		if !r.done || !r.ok {
+			shown = append(shown, r)
 		}
 	}
 	var sb strings.Builder
@@ -334,7 +344,7 @@ func renderToolRows(events []ToolEvent, expanded bool, width int, th Theme) stri
 	if !expanded && len(done) > collapsedToolRows {
 		sb.WriteString(formatToolSummary(done, width, th))
 		sb.WriteByte('\n')
-		list = running
+		list = shown
 	}
 	for _, r := range list {
 		sb.WriteString(formatToolRow(r, width, th))
@@ -415,7 +425,7 @@ func formatToolSummary(rows []toolRow, width int, th Theme) string {
 		icon = th.ToolError.Render("✓")
 		text += fmt.Sprintf(" · %d failed", failed)
 	}
-	return "  " + icon + " " + th.ToolDim.Render(truncate(text, max(width-24, 20))+"  (ctrl+o to expand)")
+	return "  " + icon + " " + th.ToolDim.Render(truncate(text, max(width-8, 20))+" "+expandArrow)
 }
 
 // formatToolRow renders one call: icon, tool, its key argument, then the

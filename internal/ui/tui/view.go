@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
@@ -48,6 +49,14 @@ func (m Model) View() string {
 		b.WriteByte('\n')
 	}
 	if m.pendingApproval == nil || m.approvalFeedback {
+		if s := m.renderActivity(); s != "" {
+			b.WriteString(s)
+			b.WriteByte('\n')
+		}
+		if q := m.renderQueued(); q != "" {
+			b.WriteString(q)
+			b.WriteByte('\n')
+		}
 		b.WriteString(m.renderInput())
 		b.WriteByte('\n')
 	}
@@ -213,7 +222,7 @@ func (m *Model) renderThinking(msg *ChatMessage, width int) string {
 		return "  " + th.Spinner.Render(frame) + " " + style.Render("Thinking… "+dur) + "\n"
 	}
 	if !m.showNarration {
-		return "  " + style.Render("✻ Thought for "+dur) + th.ToolDim.Render("  (ctrl+o to expand)") + "\n"
+		return "  " + style.Render("✻ Thought for "+dur) + th.ToolDim.Render(" "+expandArrow) + "\n"
 	}
 	var sb strings.Builder
 	sb.WriteString("  " + style.Render("✻ Thinking ("+dur+")") + "\n")
@@ -292,6 +301,106 @@ func (m Model) renderInput() string {
 	return th.InputBorder.
 		Width(m.width - 2).
 		Render(inner)
+}
+
+// renderActivity is the one-line status above the input while a turn runs,
+// so what the agent is doing shows without Ctrl+O: elapsed time, how many
+// tool calls are done, running and queued, and the latest step of the one
+// running ("⠋ Working 4m12s · 5 done · 1 running · 3 queued · task: 47
+// tool calls · read_file x.go").
+func (m Model) renderActivity() string {
+	if !m.streaming {
+		return ""
+	}
+	th := m.theme
+	parts := []string{"Working"}
+	if !m.turnStart.IsZero() {
+		parts[0] += " " + formatElapsed(time.Since(m.turnStart))
+	}
+	var msg *ChatMessage
+	for i := len(m.messages) - 1; i >= 0; i-- {
+		if m.messages[i].Role == RoleAssistant {
+			msg = &m.messages[i]
+			break
+		}
+	}
+	current := ""
+	if msg != nil {
+		rows, _ := splitTodoRows(toolRows(msg.ToolEvents))
+		var done, running, waiting int
+		for _, r := range rows {
+			switch {
+			case r.done:
+				done++
+			case r.queued:
+				waiting++
+			default:
+				running++
+				if current == "" {
+					// A subagent's latest step says more than its (long) prompt.
+					switch a := toolArgSummary(r.args); {
+					case r.activity != "":
+						current = r.name + ": " + r.activity
+					case a != "":
+						current = r.name + ": " + a
+					default:
+						current = r.name
+					}
+				}
+			}
+		}
+		for _, c := range []struct {
+			n    int
+			what string
+		}{{done, "done"}, {running, "running"}, {waiting, "queued"}} {
+			if c.n > 0 {
+				parts = append(parts, fmt.Sprintf("%d %s", c.n, c.what))
+			}
+		}
+		if current == "" {
+			switch {
+			case msg.isThinking():
+				current = "thinking"
+			case msg.Content != "":
+				current = "writing"
+			}
+		}
+	}
+	if current != "" {
+		parts = append(parts, current)
+	}
+	frame := spinnerFrames[m.spinnerIdx%len(spinnerFrames)]
+	return "  " + th.Spinner.Render(frame) + " " + th.ToolDim.Render(truncate(strings.Join(parts, " · "), max(m.width-6, 20)))
+}
+
+// formatElapsed renders a duration as "8s", "4m12s" or "1h05m".
+func formatElapsed(d time.Duration) string {
+	s := int(d.Seconds())
+	switch {
+	case s < 60:
+		return fmt.Sprintf("%ds", s)
+	case s < 3600:
+		return fmt.Sprintf("%dm%02ds", s/60, s%60)
+	default:
+		return fmt.Sprintf("%dh%02dm", s/3600, s/60%60)
+	}
+}
+
+// renderQueued lists messages waiting for the current turn to end.
+func (m Model) renderQueued() string {
+	if len(m.queued) == 0 {
+		return ""
+	}
+	th := m.theme
+	lines := make([]string, len(m.queued))
+	for i, q := range m.queued {
+		text := "↳ queued: " + strings.Join(strings.Fields(q), " ")
+		if i == len(m.queued)-1 {
+			text += "  (esc to edit)"
+		}
+		lines[i] = "  " + th.ToolDim.Render(truncate(text, max(m.width-4, 20)))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // ──────────────────────────────────────────────
@@ -388,11 +497,14 @@ func (m Model) renderFooter() string {
 		parts = append(parts[:3], append([]string{"Shift+Tab mode"}, parts[3:]...)...)
 	}
 	if m.streaming {
-		parts = []string{"Ctrl+C to interrupt turn", "Ctrl+O show/hide details", "Ctrl+D to quit"}
+		parts = []string{"Enter to queue a message", "Ctrl+C to interrupt turn", "Ctrl+O show/hide details", "Ctrl+D to quit"}
 	}
 	left := "  " + th.Footer.Render(fitHints(parts, m.width-4))
 	if label := m.mode().label(); label != "" {
 		left = "  " + lipgloss.NewStyle().Foreground(th.Warning).Render(label) + th.Footer.Render("  (shift+tab to cycle)")
+	}
+	if !m.lastCtrlC.IsZero() && time.Since(m.lastCtrlC) < exitConfirm {
+		left = "  " + lipgloss.NewStyle().Foreground(th.Warning).Render("Press Ctrl+C again to exit")
 	}
 	if m.updateAvailable == "" {
 		return left

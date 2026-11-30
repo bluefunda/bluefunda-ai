@@ -50,8 +50,9 @@ func TestToolRows_CollapseToSummaryAndCtrlOExpands(t *testing.T) {
 	if !strings.Contains(conv, "Ran 12 commands, read 1 file · 1 failed") {
 		t.Errorf("expected one summary line for finished calls:\n%s", conv)
 	}
-	if n := strings.Count(conv, "step-"); n != 0 {
-		t.Errorf("finished calls should be folded, %d listed:\n%s", n, conv)
+	// Successful calls fold away; the failed one stays listed with its error.
+	if n := strings.Count(conv, "step-"); n != 1 || !strings.Contains(conv, "step-02") {
+		t.Errorf("only the failed call should stay listed, %d listed:\n%s", n, conv)
 	}
 	if !strings.Contains(conv, "RUNNING") {
 		t.Errorf("the running call should stay listed:\n%s", conv)

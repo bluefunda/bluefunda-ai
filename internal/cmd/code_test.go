@@ -77,6 +77,60 @@ func TestExecuteTools_ParallelUnderAutoApply(t *testing.T) {
 	}
 }
 
+// TestExecuteTools_ParallelAfterAlwaysAllow verifies that once the first
+// approval in a round is "don't ask again" and it covers the rest of the
+// round, the remaining calls run concurrently instead of one at a time.
+func TestExecuteTools_ParallelAfterAlwaysAllow(t *testing.T) {
+	const n = 4
+	dir := t.TempDir()
+	toolCalls := make([]ui.ToolCallEvent, n)
+	for i := range toolCalls {
+		toolCalls[i] = ui.ToolCallEvent{
+			ID:        fmt.Sprintf("call-%d", i),
+			Name:      "bash",
+			Arguments: fmt.Sprintf(`{"command":"touch %s/f%d && sleep 0.3 && echo done-%d"}`, dir, i, i),
+		}
+	}
+
+	auditLog := &audit.Logger{}
+	hookRunner := hooks.New("", "test-session", ".")
+	mcpMgr := mcp.NewManager(context.Background(), nil)
+	pluginMgr := plugins.NewManager(t.TempDir())
+	printer := &ui.Printer{Out: io.Discard, Err: io.Discard}
+	ch := make(chan tui.StreamEvent, 4*n)
+
+	approvals := make(chan int, 1)
+	go func() {
+		count := 0
+		for ev := range ch {
+			if ev.Kind == "approval" {
+				count++
+				ev.ReplyCh <- tui.ApprovalDecision{Approved: true, AlwaysAllow: true}
+			}
+		}
+		approvals <- count
+	}()
+
+	start := time.Now()
+	results := executeTools(toolCalls, nil, nil, false, false, newSessionAllowSet(), auditLog, hookRunner, mcpMgr, pluginMgr, printer, ch)
+	elapsed := time.Since(start)
+	close(ch)
+
+	if got := <-approvals; got != 1 {
+		t.Fatalf("approval prompts = %d, want 1 (the answer covers the rest of the round)", got)
+	}
+	// One call alone, then the other three together: ~0.6s. Serial is ~1.2s.
+	if elapsed > 1000*time.Millisecond {
+		t.Errorf("executeTools took %s; the calls after the always-allow answer should run concurrently", elapsed)
+	}
+	for i, r := range results {
+		want := fmt.Sprintf("done-%d", i)
+		if r.err != nil || !strings.Contains(r.result, want) {
+			t.Errorf("tool %d: result = %q, err = %v, want it to contain %q", i, r.result, r.err, want)
+		}
+	}
+}
+
 func TestIsPlanModeBlocked(t *testing.T) {
 	cases := []struct {
 		name    string

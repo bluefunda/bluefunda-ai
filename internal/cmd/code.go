@@ -1459,6 +1459,11 @@ func agenticLoopTUI(
 			// Failures were already reported by executeWithApprovalTUI: a
 			// second report would mark the next call of the tool as failed.
 		}
+		if codePrint {
+			if nudge := wrapUpNudge(iteration, maxTurns); nudge != "" {
+				history = append(history, codeMessage{Role: "user", Content: nudge})
+			}
+		}
 	}
 
 	// Not an error: the work so far is in history, so the user can resume.
@@ -1474,6 +1479,25 @@ func agenticLoopTUI(
 		ch <- tui.StreamEvent{Kind: "max_turns"}
 	}
 	return history, nil
+}
+
+// wrapUpNudge is the message a headless run gets after step iteration
+// (0-based) of maxTurns, or "". Models read on and on when told in the prompt
+// to stop reading; a message in the loop is harder to ignore. At 60% of the
+// steps it asks for the changes, and before the last step for the reply, so
+// a run ends with its work done instead of at the limit mid-read.
+func wrapUpNudge(iteration, maxTurns int) string {
+	if maxTurns < 5 {
+		return ""
+	}
+	switch step := iteration + 1; step {
+	case maxTurns * 3 / 5:
+		return fmt.Sprintf("[bai] You have used %d of %d steps. Stop exploring: make your changes now "+
+			"with what you know, then give your final reply.", step, maxTurns)
+	case maxTurns - 1:
+		return "[bai] One step left. Do not call any more tools: give your final reply now."
+	}
+	return ""
 }
 
 // rateLimitDelay returns exponential backoff delay for the given retry index.

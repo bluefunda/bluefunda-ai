@@ -94,6 +94,10 @@ func (r *Runner) RunAgent(ctx context.Context, in Input) (Result, error) {
 		}
 	}
 
+	// From here on bai, the check and coverage run with r.Env plus what
+	// private Go modules need (no secrets).
+	r = r.forRepo(ctx, repo, in)
+
 	var res Result
 	if in.MeasureCoverage {
 		heartbeat(ctx, "measuring coverage")
@@ -158,6 +162,42 @@ func (r *Runner) RunAgent(ctx context.Context, in Input) (Result, error) {
 	}
 	res.Pushed, res.Changed = true, changed
 	return res, nil
+}
+
+// forRepo returns a copy of r for one run. In a Go repo it downloads the
+// modules first with in.ReadToken, so private ones (github.com/<owner>/…) are
+// in the module cache before the agent starts, and marks them private so the
+// agent, the check and coverage use the cache instead of the public proxy
+// and checksum database. The read token goes only to this download, through
+// the environment of the git it runs, never to the agent or onto disk.
+func (r *Runner) forRepo(ctx context.Context, repo string, in Input) *Runner {
+	rr := *r
+	if _, err := os.Stat(filepath.Join(repo, "go.mod")); err != nil {
+		return &rr
+	}
+	owner, _, _ := strings.Cut(in.Repo, "/")
+	private := "github.com/" + owner + "/*"
+	rr.Env = append(append([]string(nil), r.Env...), "GOPRIVATE="+private, "GONOSUMDB="+private)
+	if in.ReadToken == "" {
+		return &rr
+	}
+	heartbeat(ctx, "downloading Go modules")
+	dctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(dctx, "go", "mod", "download")
+	cmd.Dir = repo
+	cmd.Env = append(append([]string(nil), rr.Env...),
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_CONFIG_COUNT=1",
+		"GIT_CONFIG_KEY_0=url.https://x-access-token:"+in.ReadToken+"@github.com/"+owner+"/.insteadOf",
+		"GIT_CONFIG_VALUE_0=https://github.com/"+owner+"/",
+	)
+	if out, err := cmd.CombinedOutput(); err != nil && activity.IsActivity(ctx) {
+		// Not fatal: the check reports what is missing.
+		activity.GetLogger(ctx).Warn("go mod download failed", "repo", in.Repo, "error", err,
+			"output", tail(strings.ReplaceAll(string(out), in.ReadToken, "***"), 800))
+	}
+	return &rr
 }
 
 // measureCoverage is the Go test coverage of repo in percent of

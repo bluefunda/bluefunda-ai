@@ -38,6 +38,9 @@ type Input struct {
 	CommitMessage string `json:"commitMessage"`
 	// Token is a GitHub installation token for Repo only.
 	Token string `json:"token"`
+	// ReadToken reads the repos the App is installed on; used only to
+	// download private Go modules before the agent starts.
+	ReadToken string `json:"readToken,omitempty"`
 	// Continue: Branch already holds earlier rounds; clone it instead of
 	// Base and add to it.
 	Continue bool `json:"continue,omitempty"`

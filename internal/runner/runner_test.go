@@ -358,3 +358,53 @@ func TestRunAgent_OnlyScratchFilesIsNoChanges(t *testing.T) {
 		t.Fatalf("result = %+v, err = %v; want no changes", res, err)
 	}
 }
+
+func TestForRepo_PrivateGoModules(t *testing.T) {
+	repo := t.TempDir()
+	r := &Runner{Env: []string{"PATH=" + os.Getenv("PATH")}}
+	in := Input{Repo: "acme/api", ReadToken: "ghs_readtoken"}
+
+	// Not a Go repo: nothing changes.
+	if got := r.forRepo(context.Background(), repo, in); len(got.Env) != 1 {
+		t.Errorf("non-Go repo env = %q", got.Env)
+	}
+
+	if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module acme/api\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A fake go records the environment `go mod download` gets.
+	bin := t.TempDir()
+	envFile := filepath.Join(t.TempDir(), "env")
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nenv > "+envFile+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	got := r.forRepo(context.Background(), repo, in)
+	env := strings.Join(got.Env, "\n")
+	if !strings.Contains(env, "GOPRIVATE=github.com/acme/*") || !strings.Contains(env, "GONOSUMDB=github.com/acme/*") {
+		t.Errorf("run env = %q, want acme marked private", got.Env)
+	}
+	if strings.Contains(env, "ghs_readtoken") {
+		t.Error("the read token leaked into the env bai and the check run with")
+	}
+	if len(r.Env) != 1 {
+		t.Error("forRepo changed the shared runner's env")
+	}
+	dl, err := os.ReadFile(envFile)
+	if err != nil {
+		t.Fatalf("go mod download did not run: %v", err)
+	}
+	if !strings.Contains(string(dl), "GIT_CONFIG_KEY_0=url.https://x-access-token:ghs_readtoken@github.com/acme/.insteadOf") ||
+		!strings.Contains(string(dl), "GIT_CONFIG_VALUE_0=https://github.com/acme/") {
+		t.Errorf("download env lacks the token rewrite:\n%s", dl)
+	}
+
+	// No read token: private marking only, no download.
+	_ = os.Remove(envFile)
+	in.ReadToken = ""
+	r.forRepo(context.Background(), repo, in)
+	if _, err := os.Stat(envFile); err == nil {
+		t.Error("downloaded without a read token")
+	}
+}

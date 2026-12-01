@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/bluefunda/bluefunda-ai/internal/app"
 	"github.com/bluefunda/bluefunda-ai/internal/config"
 	"github.com/bluefunda/bluefunda-ai/internal/tips"
 	"github.com/bluefunda/bluefunda-ai/internal/ui"
@@ -75,7 +76,14 @@ var rootCmd = &cobra.Command{
 
 func runDefault(cmd *cobra.Command, args []string) error {
 	cfg := loadConfig()
-	if cfg.Auth.AccessToken == "" {
+	// BAI_TOKEN_COMMAND signs a headless run in without `bai login`
+	// (bai-runner); bffConn uses it.
+	if cfg.Auth.AccessToken == "" && app.Getenv("TOKEN_COMMAND") == "" {
+		if rootPrint {
+			// Headless: fail so the caller sees it, not exit 0 having done nothing.
+			return fmt.Errorf("not signed in — run `%s login` or set %sTOKEN_COMMAND",
+				app.Current().Name, app.Current().EnvPrefix)
+		}
 		fmt.Println("Not signed in. Run `bai login` to get started.")
 		fmt.Println()
 		fmt.Println("  bai login     sign in with your BlueFunda account")

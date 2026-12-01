@@ -71,7 +71,8 @@ func BuiltinAgentTypes() []AgentType {
 				"Fix what is wrong and add what is missing; keep correct sections as they are and never delete a section " +
 				"unless the code shows it is wrong. Make AGENTS.md useful to AI coding agents (commands, layout, conventions, gotchas), " +
 				"creating it if missing. Edit only README.md and AGENTS.md. Do not run git. " +
-				"Finish with a reply of at most 3 short lines saying what changed, and nothing else.",
+				"Your final reply is pasted into the pull request as is: at most 3 short lines saying what changed, " +
+				"with no preamble, no notes about your process and nothing else.",
 			Source:   "built-in",
 			MaxTurns: 25,
 		},
@@ -86,7 +87,8 @@ func BuiltinAgentTypes() []AgentType {
 				"npm test -- --coverage; ./gradlew test jacocoTestReport). Add focused, meaningful tests for the least-covered code, " +
 				"following the repo's existing test style. Never change non-test code; if code is untestable as written, say so instead. " +
 				"Re-run the tests after each batch; all tests must pass. Stop at the target the task gives, or when further gains need " +
-				"non-test changes. Do not run git. Reply in at most 3 short lines: start% -> end%, and what you covered.",
+				"non-test changes. Do not run git. Your final reply is pasted into the pull request as is: " +
+				"at most 3 short lines, start% -> end% and what you covered, with no preamble or process notes.",
 			Source: "built-in",
 		},
 		{

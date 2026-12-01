@@ -1232,6 +1232,23 @@ func TestDrainPrintStream_StreamJSON_MaxTurns(t *testing.T) {
 	}
 }
 
+func TestWrapUpNudge(t *testing.T) {
+	var at []int
+	for i := 0; i < 25; i++ {
+		if wrapUpNudge(i, 25) != "" {
+			at = append(at, i+1)
+		}
+	}
+	if len(at) != 2 || at[0] != 15 || at[1] != 24 {
+		t.Errorf("25 steps: nudges after steps %v, want [15 24]", at)
+	}
+	for i := 0; i < 100; i++ {
+		if wrapUpNudge(i, 0) != "" || wrapUpNudge(i, 3) != "" {
+			t.Fatal("no limit or a tiny one: no nudge")
+		}
+	}
+}
+
 func TestDrainPrintStream_TextMode_Error(t *testing.T) {
 	ch := feedEvents([]tui.StreamEvent{
 		{Kind: "error", ErrMsg: "something failed"},

@@ -229,3 +229,6 @@ func openBrowser(url string) error {
 		return fmt.Errorf("unsupported platform %s", runtime.GOOS)
 	}
 }
+
+// OpenBrowser opens url in the default browser.
+func OpenBrowser(url string) error { return openBrowser(url) }

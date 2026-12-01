@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.75.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.74.0...v1.75.0) (2026-12-01)
+
+
+### Features
+
+* **runner:** continue a branch, measure coverage and push partial rounds ([#440](https://github.com/bluefunda/bluefunda-ai/issues/440)) ([7562e01](https://github.com/bluefunda/bluefunda-ai/commit/7562e01489deb786f706cd9b7b99f794a5835dc1))
+
 ## [1.74.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.73.3...v1.74.0) (2026-12-01)
 
 

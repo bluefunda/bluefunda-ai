@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.75.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.75.0...v1.75.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **runner:** drop scratch files instead of failing the run ([#442](https://github.com/bluefunda/bluefunda-ai/issues/442)) ([94ac789](https://github.com/bluefunda/bluefunda-ai/commit/94ac789eed6e6d602f729cc14f0133be9224a9c6))
+
 ## [1.75.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.74.0...v1.75.0) (2026-12-01)
 
 

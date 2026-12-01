@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.78.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.77.0...v1.78.0) (2026-12-01)
+
+
+### Features
+
+* **github:** bai github connect and status ([#448](https://github.com/bluefunda/bluefunda-ai/issues/448)) ([0401cff](https://github.com/bluefunda/bluefunda-ai/commit/0401cffedf99e12babae378e4786035480d826fb))
+
 ## [1.77.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.76.0...v1.77.0) (2026-12-01)
 
 

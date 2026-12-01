@@ -86,10 +86,14 @@ func TestAgentCommandArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(args, " ")
-	for _, want := range []string{"--print", "--output-format stream-json", "--auto", "--model openai", "--max-turns 30", "--tools="} {
+	for _, want := range []string{"--print", "--output-format stream-json", "--auto", "--model openai", "--max-turns 25", "--tools="} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("args %q are missing %q", args, want)
 		}
+	}
+	// docs-writer's own cap (25) wins over a larger caller cap; a smaller one stays.
+	if small, _ := AgentCommandArgs("docs-writer", "", "x", 10); !strings.Contains(strings.Join(small, " "), "--max-turns 10") {
+		t.Errorf("a caller cap below the agent's should stay: %q", small)
 	}
 	if last := args[len(args)-1]; !strings.HasSuffix(last, "## Task\n\nUpdate the docs") || args[len(args)-2] != "--" {
 		t.Errorf("the prompt should follow --, after the agent's instructions: %q", last)

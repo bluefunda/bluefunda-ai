@@ -228,6 +228,9 @@ func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string
 		case "tool_use":
 			calls++
 			last = ev.Name
+			// The summary is the agent's final reply, not its thinking
+			// aloud between tool calls.
+			text = text[:0]
 		case "permission_denied":
 			denied++
 		case "result":
@@ -256,6 +259,11 @@ func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string
 	}
 	if scanErr != nil {
 		return "", fail(ErrAgentFailed, "read bai output", scanErr, "")
+	}
+	// Out of turns, the work is half done: fail rather than push it.
+	if stop == "max_turns" {
+		return "", temporal.NewNonRetryableApplicationError(
+			fmt.Sprintf("bai stopped at its turn limit after %d tool calls, before finishing", calls), ErrAgentFailed, nil)
 	}
 	if ctx.Err() != nil {
 		return "", ctx.Err() // timed out or cancelled: Temporal reports it

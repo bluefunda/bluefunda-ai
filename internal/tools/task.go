@@ -265,5 +265,8 @@ func AgentCommandArgs(agentType, model, prompt string, maxTurns int) ([]string, 
 	if agent.Model == "" {
 		agent.Model = model
 	}
+	if agent.MaxTurns > 0 && (maxTurns <= 0 || agent.MaxTurns < maxTurns) {
+		maxTurns = agent.MaxTurns
+	}
 	return taskArgs(agent, prompt, maxTurns, false), nil
 }

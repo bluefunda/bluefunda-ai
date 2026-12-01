@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.73.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.72.0...v1.73.0) (2026-12-01)
+
+
+### Features
+
+* **runner:** bai-runner, the worker that runs background agent runs ([#430](https://github.com/bluefunda/bluefunda-ai/issues/430)) ([b678d10](https://github.com/bluefunda/bluefunda-ai/commit/b678d10c11f334d588c4d348771e8cdde00b302d))
+
 ## [1.72.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.71.0...v1.72.0) (2026-11-30)
 
 

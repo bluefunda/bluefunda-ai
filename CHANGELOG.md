@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.74.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.73.3...v1.74.0) (2026-12-01)
+
+
+### Features
+
+* **agent:** wrap-up nudge for headless runs and clean PR replies ([#438](https://github.com/bluefunda/bluefunda-ai/issues/438)) ([58e290e](https://github.com/bluefunda/bluefunda-ai/commit/58e290eff9c2c7c0563e373fc1af61d006b2a06f))
+
 ## [1.73.3](https://github.com/bluefunda/bluefunda-ai/compare/v1.73.2...v1.73.3) (2026-12-01)
 
 

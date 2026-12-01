@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.73.2](https://github.com/bluefunda/bluefunda-ai/compare/v1.73.1...v1.73.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **runner:** log each bai run and fail on unreadable output ([#434](https://github.com/bluefunda/bluefunda-ai/issues/434)) ([3200729](https://github.com/bluefunda/bluefunda-ai/commit/3200729b2c748386872e7df10444bcf82179afb8))
+
 ## [1.73.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.73.0...v1.73.1) (2026-12-01)
 
 

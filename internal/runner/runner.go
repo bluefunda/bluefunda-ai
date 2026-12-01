@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -183,6 +184,8 @@ func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string
 		text     []string
 		agentErr string
 		events   int
+		denied   int
+		stop     string
 		// other is what bai printed that is not stream-json, e.g. "Not
 		// signed in": the only clue when it gives up before the agent starts.
 		other = &capBuffer{max: 2048}
@@ -211,6 +214,7 @@ func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string
 			Text  string `json:"text"`
 			Name  string `json:"name"`
 			Error string `json:"error"`
+			Stop  string `json:"stop_reason"`
 		}
 		if json.Unmarshal(sc.Bytes(), &ev) != nil {
 			_, _ = other.Write(append(sc.Bytes(), '\n'))
@@ -224,15 +228,35 @@ func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string
 		case "tool_use":
 			calls++
 			last = ev.Name
+		case "permission_denied":
+			denied++
+		case "result":
+			stop = ev.Stop
 		case "error":
 			agentErr = ev.Error
 		}
 		mu.Unlock()
 	}
+	scanErr := sc.Err()
+	if scanErr != nil {
+		// Keep draining so bai is not blocked writing and Wait returns.
+		_, _ = io.Copy(io.Discard, stdout)
+	}
 	waitErr := cmd.Wait()
 	close(done)
 
 	summary := tail(strings.TrimSpace(strings.Join(text, "")), maxSummary)
+	// One line per run: without it a run that changed nothing says nothing
+	// about why (denied tools, an early stop, bai's own complaints).
+	if activity.IsActivity(ctx) {
+		activity.GetLogger(ctx).Info("bai finished", "repo", in.Repo, "branch", in.Branch,
+			"events", events, "toolCalls", calls, "denied", denied, "textChars", len(summary),
+			"stopReason", stop, "exitErr", fmt.Sprint(waitErr), "agentErr", agentErr,
+			"other", tail(strings.TrimSpace(other.String()), 500), "stderr", tail(strings.TrimSpace(stderr.String()), 500))
+	}
+	if scanErr != nil {
+		return "", fail(ErrAgentFailed, "read bai output", scanErr, "")
+	}
 	if ctx.Err() != nil {
 		return "", ctx.Err() // timed out or cancelled: Temporal reports it
 	}

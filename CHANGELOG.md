@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.73.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.73.0...v1.73.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **runner:** sign bai in with BAI_TOKEN_COMMAND and fail runs where bai never ran ([#432](https://github.com/bluefunda/bluefunda-ai/issues/432)) ([a76bf8e](https://github.com/bluefunda/bluefunda-ai/commit/a76bf8e5800fbbe1515f0bc9b44ea7f19385cd9d))
+
 ## [1.73.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.72.0...v1.73.0) (2026-12-01)
 
 

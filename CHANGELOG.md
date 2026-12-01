@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.76.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.75.1...v1.76.0) (2026-12-01)
+
+
+### Features
+
+* **agent:** bai agent run, list, status and cancel ([#444](https://github.com/bluefunda/bluefunda-ai/issues/444)) ([3f9c2a5](https://github.com/bluefunda/bluefunda-ai/commit/3f9c2a5f425df2860a31ab6bc69551ffc8b8a112))
+
 ## [1.75.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.75.0...v1.75.1) (2026-12-01)
 
 

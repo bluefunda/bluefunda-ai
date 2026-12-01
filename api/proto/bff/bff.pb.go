@@ -2519,6 +2519,679 @@ func (x *StripePlan) GetMonthlyTokenLimit() int64 {
 	return 0
 }
 
+type StartAgentRunRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// repos are owner/name, e.g. bluefunda/cai-gw; one pull request each.
+	Repos  []string `protobuf:"bytes,1,rep,name=repos,proto3" json:"repos,omitempty"`
+	Prompt string   `protobuf:"bytes,2,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	// agent_type: docs-writer, test-writer, or empty for the default agent.
+	AgentType string `protobuf:"bytes,3,opt,name=agent_type,json=agentType,proto3" json:"agent_type,omitempty"`
+	Model     string `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
+	// base defaults to main; branch to bai/<agent>-<run id>.
+	Base   string `protobuf:"bytes,5,opt,name=base,proto3" json:"base,omitempty"`
+	Branch string `protobuf:"bytes,6,opt,name=branch,proto3" json:"branch,omitempty"`
+	// allowed: path globs the run may change. Empty: the agent type's default.
+	Allowed []string `protobuf:"bytes,7,rep,name=allowed,proto3" json:"allowed,omitempty"`
+	// check: a command that must pass before anything is pushed.
+	Check string `protobuf:"bytes,8,opt,name=check,proto3" json:"check,omitempty"`
+	Title string `protobuf:"bytes,9,opt,name=title,proto3" json:"title,omitempty"`
+	Body  string `protobuf:"bytes,10,opt,name=body,proto3" json:"body,omitempty"`
+	// timeout_minutes bounds one round (default 45, max 180).
+	TimeoutMinutes int32 `protobuf:"varint,11,opt,name=timeout_minutes,json=timeoutMinutes,proto3" json:"timeout_minutes,omitempty"`
+	// coverage_goal: Go test coverage in percent to reach in rounds; 0: none.
+	CoverageGoal  float64 `protobuf:"fixed64,12,opt,name=coverage_goal,json=coverageGoal,proto3" json:"coverage_goal,omitempty"`
+	MaxRounds     int32   `protobuf:"varint,13,opt,name=max_rounds,json=maxRounds,proto3" json:"max_rounds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartAgentRunRequest) Reset() {
+	*x = StartAgentRunRequest{}
+	mi := &file_bff_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAgentRunRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAgentRunRequest) ProtoMessage() {}
+
+func (x *StartAgentRunRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bff_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAgentRunRequest.ProtoReflect.Descriptor instead.
+func (*StartAgentRunRequest) Descriptor() ([]byte, []int) {
+	return file_bff_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *StartAgentRunRequest) GetRepos() []string {
+	if x != nil {
+		return x.Repos
+	}
+	return nil
+}
+
+func (x *StartAgentRunRequest) GetPrompt() string {
+	if x != nil {
+		return x.Prompt
+	}
+	return ""
+}
+
+func (x *StartAgentRunRequest) GetAgentType() string {
+	if x != nil {
+		return x.AgentType
+	}
+	return ""
+}
+
+func (x *StartAgentRunRequest) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *StartAgentRunRequest) GetBase() string {
+	if x != nil {
+		return x.Base
+	}
+	return ""
+}
+
+func (x *StartAgentRunRequest) GetBranch() string {
+	if x != nil {
+		return x.Branch
+	}
+	return ""
+}
+
+func (x *StartAgentRunRequest) GetAllowed() []string {
+	if x != nil {
+		return x.Allowed
+	}
+	return nil
+}
+
+func (x *StartAgentRunRequest) GetCheck() string {
+	if x != nil {
+		return x.Check
+	}
+	return ""
+}
+
+func (x *StartAgentRunRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *StartAgentRunRequest) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *StartAgentRunRequest) GetTimeoutMinutes() int32 {
+	if x != nil {
+		return x.TimeoutMinutes
+	}
+	return 0
+}
+
+func (x *StartAgentRunRequest) GetCoverageGoal() float64 {
+	if x != nil {
+		return x.CoverageGoal
+	}
+	return 0
+}
+
+func (x *StartAgentRunRequest) GetMaxRounds() int32 {
+	if x != nil {
+		return x.MaxRounds
+	}
+	return 0
+}
+
+type StartAgentRunResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Branch        string                 `protobuf:"bytes,2,opt,name=branch,proto3" json:"branch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartAgentRunResponse) Reset() {
+	*x = StartAgentRunResponse{}
+	mi := &file_bff_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAgentRunResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAgentRunResponse) ProtoMessage() {}
+
+func (x *StartAgentRunResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bff_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAgentRunResponse.ProtoReflect.Descriptor instead.
+func (*StartAgentRunResponse) Descriptor() ([]byte, []int) {
+	return file_bff_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *StartAgentRunResponse) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *StartAgentRunResponse) GetBranch() string {
+	if x != nil {
+		return x.Branch
+	}
+	return ""
+}
+
+type ListAgentRunsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAgentRunsRequest) Reset() {
+	*x = ListAgentRunsRequest{}
+	mi := &file_bff_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAgentRunsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAgentRunsRequest) ProtoMessage() {}
+
+func (x *ListAgentRunsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bff_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAgentRunsRequest.ProtoReflect.Descriptor instead.
+func (*ListAgentRunsRequest) Descriptor() ([]byte, []int) {
+	return file_bff_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ListAgentRunsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type AgentRunSummary struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// status: running, completed, failed, canceled, terminated, timed_out.
+	Status        string   `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	AgentType     string   `protobuf:"bytes,3,opt,name=agent_type,json=agentType,proto3" json:"agent_type,omitempty"`
+	Repos         []string `protobuf:"bytes,4,rep,name=repos,proto3" json:"repos,omitempty"`
+	Prompt        string   `protobuf:"bytes,5,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	StartedAt     int64    `protobuf:"varint,6,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"` // unix seconds
+	ClosedAt      int64    `protobuf:"varint,7,opt,name=closed_at,json=closedAt,proto3" json:"closed_at,omitempty"`    // unix seconds; 0 while running
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentRunSummary) Reset() {
+	*x = AgentRunSummary{}
+	mi := &file_bff_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentRunSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentRunSummary) ProtoMessage() {}
+
+func (x *AgentRunSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_bff_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentRunSummary.ProtoReflect.Descriptor instead.
+func (*AgentRunSummary) Descriptor() ([]byte, []int) {
+	return file_bff_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *AgentRunSummary) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AgentRunSummary) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *AgentRunSummary) GetAgentType() string {
+	if x != nil {
+		return x.AgentType
+	}
+	return ""
+}
+
+func (x *AgentRunSummary) GetRepos() []string {
+	if x != nil {
+		return x.Repos
+	}
+	return nil
+}
+
+func (x *AgentRunSummary) GetPrompt() string {
+	if x != nil {
+		return x.Prompt
+	}
+	return ""
+}
+
+func (x *AgentRunSummary) GetStartedAt() int64 {
+	if x != nil {
+		return x.StartedAt
+	}
+	return 0
+}
+
+func (x *AgentRunSummary) GetClosedAt() int64 {
+	if x != nil {
+		return x.ClosedAt
+	}
+	return 0
+}
+
+type ListAgentRunsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Runs          []*AgentRunSummary     `protobuf:"bytes,1,rep,name=runs,proto3" json:"runs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAgentRunsResponse) Reset() {
+	*x = ListAgentRunsResponse{}
+	mi := &file_bff_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAgentRunsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAgentRunsResponse) ProtoMessage() {}
+
+func (x *ListAgentRunsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bff_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAgentRunsResponse.ProtoReflect.Descriptor instead.
+func (*ListAgentRunsResponse) Descriptor() ([]byte, []int) {
+	return file_bff_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *ListAgentRunsResponse) GetRuns() []*AgentRunSummary {
+	if x != nil {
+		return x.Runs
+	}
+	return nil
+}
+
+type GetAgentRunRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAgentRunRequest) Reset() {
+	*x = GetAgentRunRequest{}
+	mi := &file_bff_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAgentRunRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAgentRunRequest) ProtoMessage() {}
+
+func (x *GetAgentRunRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bff_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAgentRunRequest.ProtoReflect.Descriptor instead.
+func (*GetAgentRunRequest) Descriptor() ([]byte, []int) {
+	return file_bff_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *GetAgentRunRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type AgentRepoRun struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Repo  string                 `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
+	// status: running, pr_opened, no_changes, failed.
+	Status         string  `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	Round          int32   `protobuf:"varint,3,opt,name=round,proto3" json:"round,omitempty"`
+	MaxRounds      int32   `protobuf:"varint,4,opt,name=max_rounds,json=maxRounds,proto3" json:"max_rounds,omitempty"`
+	CoverageBefore float64 `protobuf:"fixed64,5,opt,name=coverage_before,json=coverageBefore,proto3" json:"coverage_before,omitempty"`
+	Coverage       float64 `protobuf:"fixed64,6,opt,name=coverage,proto3" json:"coverage,omitempty"`
+	Pr             int32   `protobuf:"varint,7,opt,name=pr,proto3" json:"pr,omitempty"`
+	Url            string  `protobuf:"bytes,8,opt,name=url,proto3" json:"url,omitempty"`
+	Error          string  `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`
+	Summary        string  `protobuf:"bytes,10,opt,name=summary,proto3" json:"summary,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *AgentRepoRun) Reset() {
+	*x = AgentRepoRun{}
+	mi := &file_bff_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentRepoRun) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentRepoRun) ProtoMessage() {}
+
+func (x *AgentRepoRun) ProtoReflect() protoreflect.Message {
+	mi := &file_bff_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentRepoRun.ProtoReflect.Descriptor instead.
+func (*AgentRepoRun) Descriptor() ([]byte, []int) {
+	return file_bff_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *AgentRepoRun) GetRepo() string {
+	if x != nil {
+		return x.Repo
+	}
+	return ""
+}
+
+func (x *AgentRepoRun) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *AgentRepoRun) GetRound() int32 {
+	if x != nil {
+		return x.Round
+	}
+	return 0
+}
+
+func (x *AgentRepoRun) GetMaxRounds() int32 {
+	if x != nil {
+		return x.MaxRounds
+	}
+	return 0
+}
+
+func (x *AgentRepoRun) GetCoverageBefore() float64 {
+	if x != nil {
+		return x.CoverageBefore
+	}
+	return 0
+}
+
+func (x *AgentRepoRun) GetCoverage() float64 {
+	if x != nil {
+		return x.Coverage
+	}
+	return 0
+}
+
+func (x *AgentRepoRun) GetPr() int32 {
+	if x != nil {
+		return x.Pr
+	}
+	return 0
+}
+
+func (x *AgentRepoRun) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *AgentRepoRun) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *AgentRepoRun) GetSummary() string {
+	if x != nil {
+		return x.Summary
+	}
+	return ""
+}
+
+type GetAgentRunResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Run           *AgentRunSummary       `protobuf:"bytes,1,opt,name=run,proto3" json:"run,omitempty"`
+	Repos         []*AgentRepoRun        `protobuf:"bytes,2,rep,name=repos,proto3" json:"repos,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAgentRunResponse) Reset() {
+	*x = GetAgentRunResponse{}
+	mi := &file_bff_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAgentRunResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAgentRunResponse) ProtoMessage() {}
+
+func (x *GetAgentRunResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bff_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAgentRunResponse.ProtoReflect.Descriptor instead.
+func (*GetAgentRunResponse) Descriptor() ([]byte, []int) {
+	return file_bff_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *GetAgentRunResponse) GetRun() *AgentRunSummary {
+	if x != nil {
+		return x.Run
+	}
+	return nil
+}
+
+func (x *GetAgentRunResponse) GetRepos() []*AgentRepoRun {
+	if x != nil {
+		return x.Repos
+	}
+	return nil
+}
+
+type CancelAgentRunRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelAgentRunRequest) Reset() {
+	*x = CancelAgentRunRequest{}
+	mi := &file_bff_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelAgentRunRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelAgentRunRequest) ProtoMessage() {}
+
+func (x *CancelAgentRunRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bff_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelAgentRunRequest.ProtoReflect.Descriptor instead.
+func (*CancelAgentRunRequest) Descriptor() ([]byte, []int) {
+	return file_bff_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *CancelAgentRunRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type CancelAgentRunResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelAgentRunResponse) Reset() {
+	*x = CancelAgentRunResponse{}
+	mi := &file_bff_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelAgentRunResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelAgentRunResponse) ProtoMessage() {}
+
+func (x *CancelAgentRunResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bff_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelAgentRunResponse.ProtoReflect.Descriptor instead.
+func (*CancelAgentRunResponse) Descriptor() ([]byte, []int) {
+	return file_bff_proto_rawDescGZIP(), []int{50}
+}
+
 var File_bff_proto protoreflect.FileDescriptor
 
 const file_bff_proto_rawDesc = "" +
@@ -2713,7 +3386,62 @@ const file_bff_proto_rawDesc = "" +
 	"\x0ebilling_period\x18\x05 \x01(\tR\rbillingPeriod\x12\x1a\n" +
 	"\bfeatures\x18\x06 \x03(\tR\bfeatures\x12*\n" +
 	"\x11daily_token_limit\x18\a \x01(\x03R\x0fdailyTokenLimit\x12.\n" +
-	"\x13monthly_token_limit\x18\b \x01(\x03R\x11monthlyTokenLimit2\xf6\b\n" +
+	"\x13monthly_token_limit\x18\b \x01(\x03R\x11monthlyTokenLimit\"\xec\x02\n" +
+	"\x14StartAgentRunRequest\x12\x14\n" +
+	"\x05repos\x18\x01 \x03(\tR\x05repos\x12\x16\n" +
+	"\x06prompt\x18\x02 \x01(\tR\x06prompt\x12\x1d\n" +
+	"\n" +
+	"agent_type\x18\x03 \x01(\tR\tagentType\x12\x14\n" +
+	"\x05model\x18\x04 \x01(\tR\x05model\x12\x12\n" +
+	"\x04base\x18\x05 \x01(\tR\x04base\x12\x16\n" +
+	"\x06branch\x18\x06 \x01(\tR\x06branch\x12\x18\n" +
+	"\aallowed\x18\a \x03(\tR\aallowed\x12\x14\n" +
+	"\x05check\x18\b \x01(\tR\x05check\x12\x14\n" +
+	"\x05title\x18\t \x01(\tR\x05title\x12\x12\n" +
+	"\x04body\x18\n" +
+	" \x01(\tR\x04body\x12'\n" +
+	"\x0ftimeout_minutes\x18\v \x01(\x05R\x0etimeoutMinutes\x12#\n" +
+	"\rcoverage_goal\x18\f \x01(\x01R\fcoverageGoal\x12\x1d\n" +
+	"\n" +
+	"max_rounds\x18\r \x01(\x05R\tmaxRounds\"?\n" +
+	"\x15StartAgentRunResponse\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06branch\x18\x02 \x01(\tR\x06branch\",\n" +
+	"\x14ListAgentRunsRequest\x12\x14\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\"\xc2\x01\n" +
+	"\x0fAgentRunSummary\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1d\n" +
+	"\n" +
+	"agent_type\x18\x03 \x01(\tR\tagentType\x12\x14\n" +
+	"\x05repos\x18\x04 \x03(\tR\x05repos\x12\x16\n" +
+	"\x06prompt\x18\x05 \x01(\tR\x06prompt\x12\x1d\n" +
+	"\n" +
+	"started_at\x18\x06 \x01(\x03R\tstartedAt\x12\x1b\n" +
+	"\tclosed_at\x18\a \x01(\x03R\bclosedAt\"D\n" +
+	"\x15ListAgentRunsResponse\x12+\n" +
+	"\x04runs\x18\x01 \x03(\v2\x17.bff.v1.AgentRunSummaryR\x04runs\"$\n" +
+	"\x12GetAgentRunRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x86\x02\n" +
+	"\fAgentRepoRun\x12\x12\n" +
+	"\x04repo\x18\x01 \x01(\tR\x04repo\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12\x14\n" +
+	"\x05round\x18\x03 \x01(\x05R\x05round\x12\x1d\n" +
+	"\n" +
+	"max_rounds\x18\x04 \x01(\x05R\tmaxRounds\x12'\n" +
+	"\x0fcoverage_before\x18\x05 \x01(\x01R\x0ecoverageBefore\x12\x1a\n" +
+	"\bcoverage\x18\x06 \x01(\x01R\bcoverage\x12\x0e\n" +
+	"\x02pr\x18\a \x01(\x05R\x02pr\x12\x10\n" +
+	"\x03url\x18\b \x01(\tR\x03url\x12\x14\n" +
+	"\x05error\x18\t \x01(\tR\x05error\x12\x18\n" +
+	"\asummary\x18\n" +
+	" \x01(\tR\asummary\"l\n" +
+	"\x13GetAgentRunResponse\x12)\n" +
+	"\x03run\x18\x01 \x01(\v2\x17.bff.v1.AgentRunSummaryR\x03run\x12*\n" +
+	"\x05repos\x18\x02 \x03(\v2\x14.bff.v1.AgentRepoRunR\x05repos\"'\n" +
+	"\x15CancelAgentRunRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x18\n" +
+	"\x16CancelAgentRunResponse2\xab\v\n" +
 	"\n" +
 	"BFFService\x12F\n" +
 	"\vGetUserInfo\x12\x1a.bff.v1.GetUserInfoRequest\x1a\x1b.bff.v1.GetUserInfoResponse\x120\n" +
@@ -2732,7 +3460,11 @@ const file_bff_proto_rawDesc = "" +
 	"\x0fGetUserSettings\x12\x1e.bff.v1.GetUserSettingsRequest\x1a\x1f.bff.v1.GetUserSettingsResponse\x12O\n" +
 	"\x0eQueryRateLimit\x12\x1d.bff.v1.QueryRateLimitRequest\x1a\x1e.bff.v1.QueryRateLimitResponse\x12d\n" +
 	"\x15GetStripeSubscription\x12$.bff.v1.GetStripeSubscriptionRequest\x1a%.bff.v1.GetStripeSubscriptionResponse\x12O\n" +
-	"\x0eGetStripePlans\x12\x1d.bff.v1.GetStripePlansRequest\x1a\x1e.bff.v1.GetStripePlansResponseB,Z*github.com/bluefunda/cai-cli/api/proto/bffb\x06proto3"
+	"\x0eGetStripePlans\x12\x1d.bff.v1.GetStripePlansRequest\x1a\x1e.bff.v1.GetStripePlansResponse\x12L\n" +
+	"\rStartAgentRun\x12\x1c.bff.v1.StartAgentRunRequest\x1a\x1d.bff.v1.StartAgentRunResponse\x12L\n" +
+	"\rListAgentRuns\x12\x1c.bff.v1.ListAgentRunsRequest\x1a\x1d.bff.v1.ListAgentRunsResponse\x12F\n" +
+	"\vGetAgentRun\x12\x1a.bff.v1.GetAgentRunRequest\x1a\x1b.bff.v1.GetAgentRunResponse\x12O\n" +
+	"\x0eCancelAgentRun\x12\x1d.bff.v1.CancelAgentRunRequest\x1a\x1e.bff.v1.CancelAgentRunResponseB,Z*github.com/bluefunda/cai-cli/api/proto/bffb\x06proto3"
 
 var (
 	file_bff_proto_rawDescOnce sync.Once
@@ -2746,7 +3478,7 @@ func file_bff_proto_rawDescGZIP() []byte {
 	return file_bff_proto_rawDescData
 }
 
-var file_bff_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
+var file_bff_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
 var file_bff_proto_goTypes = []any{
 	(*GetUserInfoRequest)(nil),            // 0: bff.v1.GetUserInfoRequest
 	(*GetUserInfoResponse)(nil),           // 1: bff.v1.GetUserInfoResponse
@@ -2789,6 +3521,16 @@ var file_bff_proto_goTypes = []any{
 	(*GetStripePlansRequest)(nil),         // 38: bff.v1.GetStripePlansRequest
 	(*GetStripePlansResponse)(nil),        // 39: bff.v1.GetStripePlansResponse
 	(*StripePlan)(nil),                    // 40: bff.v1.StripePlan
+	(*StartAgentRunRequest)(nil),          // 41: bff.v1.StartAgentRunRequest
+	(*StartAgentRunResponse)(nil),         // 42: bff.v1.StartAgentRunResponse
+	(*ListAgentRunsRequest)(nil),          // 43: bff.v1.ListAgentRunsRequest
+	(*AgentRunSummary)(nil),               // 44: bff.v1.AgentRunSummary
+	(*ListAgentRunsResponse)(nil),         // 45: bff.v1.ListAgentRunsResponse
+	(*GetAgentRunRequest)(nil),            // 46: bff.v1.GetAgentRunRequest
+	(*AgentRepoRun)(nil),                  // 47: bff.v1.AgentRepoRun
+	(*GetAgentRunResponse)(nil),           // 48: bff.v1.GetAgentRunResponse
+	(*CancelAgentRunRequest)(nil),         // 49: bff.v1.CancelAgentRunRequest
+	(*CancelAgentRunResponse)(nil),        // 50: bff.v1.CancelAgentRunResponse
 }
 var file_bff_proto_depIdxs = []int32{
 	4,  // 0: bff.v1.ChatRequest.code_messages:type_name -> bff.v1.CodeMessage
@@ -2808,41 +3550,52 @@ var file_bff_proto_depIdxs = []int32{
 	33, // 14: bff.v1.QueryRateLimitResponse.circuit_breaker:type_name -> bff.v1.CircuitBreakerStats
 	16, // 15: bff.v1.GetChatContextResponse.messages:type_name -> bff.v1.ChatMessage
 	40, // 16: bff.v1.GetStripePlansResponse.plans:type_name -> bff.v1.StripePlan
-	0,  // 17: bff.v1.BFFService.GetUserInfo:input_type -> bff.v1.GetUserInfoRequest
-	2,  // 18: bff.v1.BFFService.Chat:input_type -> bff.v1.ChatRequest
-	7,  // 19: bff.v1.BFFService.StopChat:input_type -> bff.v1.StopChatRequest
-	9,  // 20: bff.v1.BFFService.GenerateTitle:input_type -> bff.v1.GenerateTitleRequest
-	11, // 21: bff.v1.BFFService.GetChatIds:input_type -> bff.v1.GetChatIdsRequest
-	14, // 22: bff.v1.BFFService.GetChatHistory:input_type -> bff.v1.GetChatHistoryRequest
-	34, // 23: bff.v1.BFFService.GetChatContext:input_type -> bff.v1.GetChatContextRequest
-	17, // 24: bff.v1.BFFService.GetLLMModels:input_type -> bff.v1.GetLLMModelsRequest
-	20, // 25: bff.v1.BFFService.GetMcpInfo:input_type -> bff.v1.GetMcpInfoRequest
-	22, // 26: bff.v1.BFFService.GetMcpForUser:input_type -> bff.v1.GetMcpForUserRequest
-	25, // 27: bff.v1.BFFService.SelectMcp:input_type -> bff.v1.SelectMcpRequest
-	27, // 28: bff.v1.BFFService.GetUserSettings:input_type -> bff.v1.GetUserSettingsRequest
-	29, // 29: bff.v1.BFFService.QueryRateLimit:input_type -> bff.v1.QueryRateLimitRequest
-	36, // 30: bff.v1.BFFService.GetStripeSubscription:input_type -> bff.v1.GetStripeSubscriptionRequest
-	38, // 31: bff.v1.BFFService.GetStripePlans:input_type -> bff.v1.GetStripePlansRequest
-	1,  // 32: bff.v1.BFFService.GetUserInfo:output_type -> bff.v1.GetUserInfoResponse
-	6,  // 33: bff.v1.BFFService.Chat:output_type -> bff.v1.ChatEvent
-	8,  // 34: bff.v1.BFFService.StopChat:output_type -> bff.v1.StopChatResponse
-	10, // 35: bff.v1.BFFService.GenerateTitle:output_type -> bff.v1.GenerateTitleResponse
-	12, // 36: bff.v1.BFFService.GetChatIds:output_type -> bff.v1.GetChatIdsResponse
-	15, // 37: bff.v1.BFFService.GetChatHistory:output_type -> bff.v1.GetChatHistoryResponse
-	35, // 38: bff.v1.BFFService.GetChatContext:output_type -> bff.v1.GetChatContextResponse
-	18, // 39: bff.v1.BFFService.GetLLMModels:output_type -> bff.v1.GetLLMModelsResponse
-	21, // 40: bff.v1.BFFService.GetMcpInfo:output_type -> bff.v1.GetMcpInfoResponse
-	23, // 41: bff.v1.BFFService.GetMcpForUser:output_type -> bff.v1.GetMcpForUserResponse
-	26, // 42: bff.v1.BFFService.SelectMcp:output_type -> bff.v1.SelectMcpResponse
-	28, // 43: bff.v1.BFFService.GetUserSettings:output_type -> bff.v1.GetUserSettingsResponse
-	30, // 44: bff.v1.BFFService.QueryRateLimit:output_type -> bff.v1.QueryRateLimitResponse
-	37, // 45: bff.v1.BFFService.GetStripeSubscription:output_type -> bff.v1.GetStripeSubscriptionResponse
-	39, // 46: bff.v1.BFFService.GetStripePlans:output_type -> bff.v1.GetStripePlansResponse
-	32, // [32:47] is the sub-list for method output_type
-	17, // [17:32] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	44, // 17: bff.v1.ListAgentRunsResponse.runs:type_name -> bff.v1.AgentRunSummary
+	44, // 18: bff.v1.GetAgentRunResponse.run:type_name -> bff.v1.AgentRunSummary
+	47, // 19: bff.v1.GetAgentRunResponse.repos:type_name -> bff.v1.AgentRepoRun
+	0,  // 20: bff.v1.BFFService.GetUserInfo:input_type -> bff.v1.GetUserInfoRequest
+	2,  // 21: bff.v1.BFFService.Chat:input_type -> bff.v1.ChatRequest
+	7,  // 22: bff.v1.BFFService.StopChat:input_type -> bff.v1.StopChatRequest
+	9,  // 23: bff.v1.BFFService.GenerateTitle:input_type -> bff.v1.GenerateTitleRequest
+	11, // 24: bff.v1.BFFService.GetChatIds:input_type -> bff.v1.GetChatIdsRequest
+	14, // 25: bff.v1.BFFService.GetChatHistory:input_type -> bff.v1.GetChatHistoryRequest
+	34, // 26: bff.v1.BFFService.GetChatContext:input_type -> bff.v1.GetChatContextRequest
+	17, // 27: bff.v1.BFFService.GetLLMModels:input_type -> bff.v1.GetLLMModelsRequest
+	20, // 28: bff.v1.BFFService.GetMcpInfo:input_type -> bff.v1.GetMcpInfoRequest
+	22, // 29: bff.v1.BFFService.GetMcpForUser:input_type -> bff.v1.GetMcpForUserRequest
+	25, // 30: bff.v1.BFFService.SelectMcp:input_type -> bff.v1.SelectMcpRequest
+	27, // 31: bff.v1.BFFService.GetUserSettings:input_type -> bff.v1.GetUserSettingsRequest
+	29, // 32: bff.v1.BFFService.QueryRateLimit:input_type -> bff.v1.QueryRateLimitRequest
+	36, // 33: bff.v1.BFFService.GetStripeSubscription:input_type -> bff.v1.GetStripeSubscriptionRequest
+	38, // 34: bff.v1.BFFService.GetStripePlans:input_type -> bff.v1.GetStripePlansRequest
+	41, // 35: bff.v1.BFFService.StartAgentRun:input_type -> bff.v1.StartAgentRunRequest
+	43, // 36: bff.v1.BFFService.ListAgentRuns:input_type -> bff.v1.ListAgentRunsRequest
+	46, // 37: bff.v1.BFFService.GetAgentRun:input_type -> bff.v1.GetAgentRunRequest
+	49, // 38: bff.v1.BFFService.CancelAgentRun:input_type -> bff.v1.CancelAgentRunRequest
+	1,  // 39: bff.v1.BFFService.GetUserInfo:output_type -> bff.v1.GetUserInfoResponse
+	6,  // 40: bff.v1.BFFService.Chat:output_type -> bff.v1.ChatEvent
+	8,  // 41: bff.v1.BFFService.StopChat:output_type -> bff.v1.StopChatResponse
+	10, // 42: bff.v1.BFFService.GenerateTitle:output_type -> bff.v1.GenerateTitleResponse
+	12, // 43: bff.v1.BFFService.GetChatIds:output_type -> bff.v1.GetChatIdsResponse
+	15, // 44: bff.v1.BFFService.GetChatHistory:output_type -> bff.v1.GetChatHistoryResponse
+	35, // 45: bff.v1.BFFService.GetChatContext:output_type -> bff.v1.GetChatContextResponse
+	18, // 46: bff.v1.BFFService.GetLLMModels:output_type -> bff.v1.GetLLMModelsResponse
+	21, // 47: bff.v1.BFFService.GetMcpInfo:output_type -> bff.v1.GetMcpInfoResponse
+	23, // 48: bff.v1.BFFService.GetMcpForUser:output_type -> bff.v1.GetMcpForUserResponse
+	26, // 49: bff.v1.BFFService.SelectMcp:output_type -> bff.v1.SelectMcpResponse
+	28, // 50: bff.v1.BFFService.GetUserSettings:output_type -> bff.v1.GetUserSettingsResponse
+	30, // 51: bff.v1.BFFService.QueryRateLimit:output_type -> bff.v1.QueryRateLimitResponse
+	37, // 52: bff.v1.BFFService.GetStripeSubscription:output_type -> bff.v1.GetStripeSubscriptionResponse
+	39, // 53: bff.v1.BFFService.GetStripePlans:output_type -> bff.v1.GetStripePlansResponse
+	42, // 54: bff.v1.BFFService.StartAgentRun:output_type -> bff.v1.StartAgentRunResponse
+	45, // 55: bff.v1.BFFService.ListAgentRuns:output_type -> bff.v1.ListAgentRunsResponse
+	48, // 56: bff.v1.BFFService.GetAgentRun:output_type -> bff.v1.GetAgentRunResponse
+	50, // 57: bff.v1.BFFService.CancelAgentRun:output_type -> bff.v1.CancelAgentRunResponse
+	39, // [39:58] is the sub-list for method output_type
+	20, // [20:39] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_bff_proto_init() }
@@ -2856,7 +3609,7 @@ func file_bff_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bff_proto_rawDesc), len(file_bff_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   41,
+			NumMessages:   51,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -206,6 +206,7 @@ func init() {
 		doctorCmd,
 		memoryCmd,
 		scheduleCmd,
+		agentCmd,
 		daemonCmd,
 		mcpCmd,
 		tipsCmd,

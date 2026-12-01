@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,8 @@ const (
 	agentMaxTurns = 60
 	// checkTimeout bounds the Check command.
 	checkTimeout = 20 * time.Minute
+	// pausedNotice starts bai's message when it stops at --max-turns.
+	pausedNotice = "⚠  Paused after"
 	// maxSummary caps the agent summary returned (it goes into the PR).
 	maxSummary  = 4000
 	commitName  = "bai-runner"
@@ -53,6 +56,9 @@ type Runner struct {
 	// in a file that bai reads through BAI_TOKEN_COMMAND, refreshed while the
 	// run lasts, so the service user's credentials never reach bai.
 	Token func(ctx context.Context) (string, error)
+	// Coverage measures Go test coverage in percent (-1: unknown). Nil:
+	// go test -coverprofile. Tests replace it.
+	Coverage func(ctx context.Context, repo string) float64
 	// TokenRefresh is how often a run's token file is refreshed.
 	TokenRefresh time.Duration
 }
@@ -74,24 +80,39 @@ func (r *Runner) RunAgent(ctx context.Context, in Input) (Result, error) {
 
 	heartbeat(ctx, "cloning "+in.Repo)
 	url := strings.TrimRight(r.GitHubURL, "/") + "/" + in.Repo + ".git"
-	if out, err := g.run(ctx, dir, "clone", "--depth", "50", "--branch", in.Base, "--single-branch", url, repo); err != nil {
-		return Result{}, fail(ErrCloneFailed, "clone "+in.Repo+"@"+in.Base, err, out)
-	}
-	if out, err := g.run(ctx, repo, "checkout", "-b", in.Branch); err != nil {
-		return Result{}, fail(ErrCloneFailed, "create branch "+in.Branch, err, out)
+	if in.Continue {
+		// A later round: the branch holds the earlier rounds; add to it.
+		if out, err := g.run(ctx, dir, "clone", "--depth", "50", "--branch", in.Branch, "--single-branch", url, repo); err != nil {
+			return Result{}, fail(ErrCloneFailed, "clone "+in.Repo+"@"+in.Branch+" to continue", err, out)
+		}
+	} else {
+		if out, err := g.run(ctx, dir, "clone", "--depth", "50", "--branch", in.Base, "--single-branch", url, repo); err != nil {
+			return Result{}, fail(ErrCloneFailed, "clone "+in.Repo+"@"+in.Base, err, out)
+		}
+		if out, err := g.run(ctx, repo, "checkout", "-b", in.Branch); err != nil {
+			return Result{}, fail(ErrCloneFailed, "create branch "+in.Branch, err, out)
+		}
 	}
 
-	summary, err := r.runBai(ctx, dir, repo, in)
+	var res Result
+	if in.MeasureCoverage {
+		heartbeat(ctx, "measuring coverage")
+		res.CoverageBefore = r.measureCoverage(ctx, dir, repo)
+		res.Coverage = res.CoverageBefore
+	}
+
+	summary, outOfTurns, err := r.runBai(ctx, dir, repo, in)
 	if err != nil {
 		return Result{}, err
 	}
+	res.Summary, res.Partial = summary, outOfTurns
 
 	changed, err := g.changed(ctx, repo)
 	if err != nil {
 		return Result{}, err
 	}
 	if len(changed) == 0 {
-		return Result{Summary: summary}, nil
+		return res, nil
 	}
 	if bad := outside(changed, in.Allowed); len(bad) > 0 {
 		return Result{}, temporal.NewNonRetryableApplicationError(
@@ -113,10 +134,60 @@ func (r *Runner) RunAgent(ctx context.Context, in Input) (Result, error) {
 		"commit", "-q", "-m", in.CommitMessage); err != nil {
 		return Result{}, fail(ErrPushFailed, "commit", err, out)
 	}
+	if in.MeasureCoverage {
+		heartbeat(ctx, "measuring coverage")
+		res.Coverage = r.measureCoverage(ctx, dir, repo)
+	}
 	if out, err := g.run(ctx, repo, "push", "origin", "HEAD:refs/heads/"+in.Branch); err != nil {
 		return Result{}, fail(ErrPushFailed, "push "+in.Branch+" (it may already exist)", err, out)
 	}
-	return Result{Pushed: true, Changed: changed, Summary: summary}, nil
+	res.Pushed, res.Changed = true, changed
+	return res, nil
+}
+
+// measureCoverage is the Go test coverage of repo in percent of
+// statements, or -1 when it cannot be measured. dir (outside the clone)
+// holds the profile.
+func (r *Runner) measureCoverage(ctx context.Context, dir, repo string) float64 {
+	if r.Coverage != nil {
+		return r.Coverage(ctx, repo)
+	}
+	return goCoverage(ctx, r.Env, repo, filepath.Join(dir, "cover.out"))
+}
+
+// goCoverage runs go test -coverprofile ./... in repo and returns the total
+// from go tool cover -func. Failing tests still leave the profile of the
+// packages that ran, so it is measured anyway; no profile gives -1.
+func goCoverage(ctx context.Context, env []string, repo, profile string) float64 {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	_ = os.Remove(profile)
+	test := exec.CommandContext(ctx, "go", "test", "-count=1", "-coverprofile="+profile, "./...")
+	test.Dir, test.Env = repo, env
+	_ = test.Run()
+	if _, err := os.Stat(profile); err != nil {
+		return -1
+	}
+	report := exec.CommandContext(ctx, "go", "tool", "cover", "-func="+profile)
+	report.Dir, report.Env = repo, env
+	out, err := report.Output()
+	if err != nil {
+		return -1
+	}
+	return coverTotal(string(out))
+}
+
+// coverTotal parses the "total:" line of go tool cover -func, or -1.
+func coverTotal(report string) float64 {
+	for _, line := range strings.Split(report, "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 2 && f[0] == "total:" {
+			if v, err := strconv.ParseFloat(strings.TrimSuffix(f[len(f)-1], "%"), 64); err == nil {
+				return v
+			}
+		}
+	}
+	return -1
 }
 
 func validate(in Input) error {
@@ -151,15 +222,15 @@ func fail(typ, op string, err error, out string) error {
 
 // runBai runs the agent in repo and returns its final text. dir (outside the
 // clone) holds the token file bai reads its BlueFunda token from.
-func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string, error) {
+func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (summary string, outOfTurns bool, err error) {
 	args, err := tools.AgentCommandArgs(in.AgentType, in.Model, in.Prompt, agentMaxTurns)
 	if err != nil {
-		return "", temporal.NewNonRetryableApplicationError(err.Error(), ErrInvalidInput, err)
+		return "", false, temporal.NewNonRetryableApplicationError(err.Error(), ErrInvalidInput, err)
 	}
 	tokenFile := filepath.Join(dir, "bai-token")
 	stopTokens, err := r.keepToken(ctx, tokenFile)
 	if err != nil {
-		return "", fail(ErrAgentFailed, "get a BlueFunda token", err, "")
+		return "", false, fail(ErrAgentFailed, "get a BlueFunda token", err, "")
 	}
 	defer stopTokens()
 
@@ -170,11 +241,11 @@ func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string
 	cmd.Stderr = stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	heartbeat(ctx, "running bai")
 	if err := cmd.Start(); err != nil {
-		return "", fail(ErrAgentFailed, "start bai", err, "")
+		return "", false, fail(ErrAgentFailed, "start bai", err, "")
 	}
 
 	var (
@@ -248,7 +319,7 @@ func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string
 	waitErr := cmd.Wait()
 	close(done)
 
-	summary := tail(strings.TrimSpace(strings.Join(text, "")), maxSummary)
+	summary = tail(strings.TrimSpace(strings.Join(text, "")), maxSummary)
 	// One line per run: without it a run that changed nothing says nothing
 	// about why (denied tools, an early stop, bai's own complaints).
 	if activity.IsActivity(ctx) {
@@ -258,29 +329,37 @@ func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string
 			"other", tail(strings.TrimSpace(other.String()), 500), "stderr", tail(strings.TrimSpace(stderr.String()), 500))
 	}
 	if scanErr != nil {
-		return "", fail(ErrAgentFailed, "read bai output", scanErr, "")
+		return "", false, fail(ErrAgentFailed, "read bai output", scanErr, "")
 	}
-	// Out of turns, the work is half done: fail rather than push it.
+	// Out of turns, the work is half done: fail rather than push it, unless
+	// the workflow goes on in rounds (PushPartial) and the next round
+	// continues from here.
 	if stop == "max_turns" {
-		return "", temporal.NewNonRetryableApplicationError(
-			fmt.Sprintf("bai stopped at its turn limit after %d tool calls, before finishing", calls), ErrAgentFailed, nil)
+		if !in.PushPartial {
+			return "", false, temporal.NewNonRetryableApplicationError(
+				fmt.Sprintf("bai stopped at its turn limit after %d tool calls, before finishing", calls), ErrAgentFailed, nil)
+		}
+		if i := strings.Index(summary, pausedNotice); i >= 0 {
+			summary = strings.TrimSpace(summary[:i]) // bai's notice is for people, not the PR
+		}
+		return summary, true, nil
 	}
 	if ctx.Err() != nil {
-		return "", ctx.Err() // timed out or cancelled: Temporal reports it
+		return "", false, ctx.Err() // timed out or cancelled: Temporal reports it
 	}
 	if agentErr != "" && summary == "" {
-		return "", temporal.NewNonRetryableApplicationError("bai: "+agentErr, ErrAgentFailed, nil)
+		return "", false, temporal.NewNonRetryableApplicationError("bai: "+agentErr, ErrAgentFailed, nil)
 	}
 	if waitErr != nil && summary == "" {
-		return "", fail(ErrAgentFailed, "bai", waitErr, stderr.String())
+		return "", false, fail(ErrAgentFailed, "bai", waitErr, stderr.String())
 	}
 	// bai can exit 0 without running the agent at all (not signed in, a bad
 	// flag): no stream-json means no agent ran, which is not "no changes".
 	if events == 0 {
-		return "", fail(ErrAgentFailed, "bai", errors.New("the agent did not run"),
+		return "", false, fail(ErrAgentFailed, "bai", errors.New("the agent did not run"),
 			strings.TrimSpace(other.String()+"\n"+stderr.String()))
 	}
-	return summary, nil
+	return summary, false, nil
 }
 
 // keepToken writes a fresh token to file now and every TokenRefresh until

@@ -38,6 +38,14 @@ type Input struct {
 	CommitMessage string `json:"commitMessage"`
 	// Token is a GitHub installation token for Repo only.
 	Token string `json:"token"`
+	// Continue: Branch already holds earlier rounds; clone it instead of
+	// Base and add to it.
+	Continue bool `json:"continue,omitempty"`
+	// MeasureCoverage: report Go test coverage before and after the agent.
+	MeasureCoverage bool `json:"measureCoverage,omitempty"`
+	// PushPartial: when the agent stops at its turn limit, push what it did
+	// (if it passes Allowed and Check) and report Partial instead of failing.
+	PushPartial bool `json:"pushPartial,omitempty"`
 }
 
 // Result is RunAgent's result (trm-worker's agentrun.RunnerResult).
@@ -45,4 +53,10 @@ type Result struct {
 	Pushed  bool     `json:"pushed"`
 	Changed []string `json:"changed,omitempty"`
 	Summary string   `json:"summary,omitempty"`
+	// Partial: the agent stopped at its turn limit (PushPartial).
+	Partial bool `json:"partial,omitempty"`
+	// CoverageBefore and Coverage: Go test coverage in percent before and
+	// after the agent (MeasureCoverage); -1 when not measured.
+	CoverageBefore float64 `json:"coverageBefore,omitempty"`
+	Coverage       float64 `json:"coverage,omitempty"`
 }

@@ -32,6 +32,7 @@ case "$FAKE_ACTION" in
   none)    echo '{"type":"text","text":"Docs already match"}' ;;
   fail)    echo '{"type":"error","error":"API usage limit reached"}'; exit 1 ;;
   maxturns) echo '{"type":"text","text":"Let me write it."}'; echo '{"type":"result","stop_reason":"max_turns"}'; exit 0 ;;
+  halfdone) echo "half" >> README.md; echo '{"type":"tool_use","name":"edit_file"}'; echo '{"type":"text","text":"Half the docs. ⚠  Paused after 25 steps (max-turns limit). Rerun with --max-turns N."}'; echo '{"type":"result","stop_reason":"max_turns"}'; exit 0 ;;
   chatty)  echo '{"type":"text","text":"Let me fix the README."}'; echo "updated" >> README.md; echo '{"type":"tool_use","name":"edit_file"}'; echo '{"type":"text","text":"Updated README.md"}' ;;
 esac
 echo '{"type":"result","stop_reason":"end_turn"}'
@@ -255,5 +256,84 @@ func TestAllowedPath(t *testing.T) {
 	}
 	if outside([]string{"go.mod"}, nil) != nil {
 		t.Error("no Allowed globs should allow everything")
+	}
+}
+
+func setAction(f *fixture, action string) {
+	for i, e := range f.r.Env {
+		if strings.HasPrefix(e, "FAKE_ACTION=") {
+			f.r.Env[i] = "FAKE_ACTION=" + action
+		}
+	}
+}
+
+func TestRunAgent_ContinueAddsToTheBranch(t *testing.T) {
+	f := newFixture(t, "readme")
+	if _, err := f.r.RunAgent(context.Background(), docsInput()); err != nil {
+		t.Fatal(err)
+	}
+	setAction(f, "newfile")
+	in := docsInput()
+	in.Continue, in.CommitMessage = true, "docs: round 2"
+	res, err := f.r.RunAgent(context.Background(), in)
+	if err != nil || !res.Pushed || len(res.Changed) != 1 || res.Changed[0] != "AGENTS.md" {
+		t.Fatalf("round 2 = %+v, err = %v; want only AGENTS.md added", res, err)
+	}
+	log := run(t, f.origin, "log", "--format=%s", "bai/docs-sync")
+	if !strings.Contains(log, "docs: round 2") || !strings.Contains(log, "docs: update README and AGENTS.md") {
+		t.Errorf("branch log = %q, want both rounds", log)
+	}
+}
+
+func TestRunAgent_PushPartialPushesWhatWasDone(t *testing.T) {
+	f := newFixture(t, "halfdone")
+	in := docsInput()
+	in.PushPartial = true
+	res, err := f.r.RunAgent(context.Background(), in)
+	if err != nil || !res.Pushed || !res.Partial || res.Summary != "Half the docs." {
+		t.Fatalf("result = %+v, err = %v; want the half done work pushed as partial", res, err)
+	}
+}
+
+func TestRunAgent_MeasuresCoverage(t *testing.T) {
+	f := newFixture(t, "readme")
+	calls := 0
+	f.r.Coverage = func(context.Context, string) float64 { calls++; return []float64{60, 72.5}[calls-1] }
+	in := docsInput()
+	in.MeasureCoverage = true
+	res, err := f.r.RunAgent(context.Background(), in)
+	if err != nil || res.CoverageBefore != 60 || res.Coverage != 72.5 {
+		t.Fatalf("result = %+v, err = %v; want 60 -> 72.5", res, err)
+	}
+}
+
+func TestCoverTotal(t *testing.T) {
+	report := "api/a.go:3:\tAdd\t100.0%\napi/b.go:9:\tSub\t0.0%\ntotal:\t\t\t(statements)\t61.2%\n"
+	if got := coverTotal(report); got != 61.2 {
+		t.Errorf("coverTotal = %v, want 61.2", got)
+	}
+	if got := coverTotal("no tests"); got != -1 {
+		t.Errorf("coverTotal without a total = %v, want -1", got)
+	}
+}
+
+func TestGoCoverage(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("no go toolchain")
+	}
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod":    "module m\n\ngo 1.21\n",
+		"m.go":      "package m\n\nfunc Add(a, b int) int { return a + b }\n\nfunc Sub(a, b int) int { return a - b }\n",
+		"m_test.go": "package m\n\nimport \"testing\"\n\nfunc TestAdd(t *testing.T) {\n\tif Add(1, 2) != 3 {\n\t\tt.Fatal()\n\t}\n}\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := goCoverage(context.Background(), os.Environ(), dir, filepath.Join(t.TempDir(), "cover.out"))
+	if got != 50 {
+		t.Errorf("goCoverage = %v, want 50 (Add covered, Sub not)", got)
 	}
 }

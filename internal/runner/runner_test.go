@@ -18,6 +18,7 @@ const runToken = "ghs_runtoken123"
 // BAI_TOKEN_COMMAND and that the GitHub token is nowhere in the clone, then
 // does what FAKE_ACTION says and prints stream-json like bai.
 const fakeBai = `#!/bin/sh
+if [ "$FAKE_ACTION" = "silent" ]; then echo "Not signed in. Run bai login to get started."; exit 0; fi
 tok=$(sh -c "$BAI_TOKEN_COMMAND")
 if [ "$tok" != "bf-access-token" ]; then echo '{"type":"error","error":"no bluefunda token"}'; exit 1; fi
 if grep -rq "ghs_runtoken123" .git/config 2>/dev/null || env | grep -q "ghs_runtoken123"; then
@@ -176,6 +177,14 @@ func TestRunAgent_AgentErrorIsReported(t *testing.T) {
 	_, err := f.r.RunAgent(context.Background(), docsInput())
 	if errType(err) != ErrAgentFailed || !strings.Contains(err.Error(), "API usage limit reached") {
 		t.Fatalf("err = %v, want %s with bai's error", err, ErrAgentFailed)
+	}
+}
+
+func TestRunAgent_AgentThatNeverRanIsAnError(t *testing.T) {
+	f := newFixture(t, "silent")
+	_, err := f.r.RunAgent(context.Background(), docsInput())
+	if errType(err) != ErrAgentFailed || !strings.Contains(err.Error(), "Not signed in") {
+		t.Fatalf("err = %v, want %s with bai's output", err, ErrAgentFailed)
 	}
 }
 

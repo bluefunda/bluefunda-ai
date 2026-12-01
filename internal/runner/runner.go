@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -181,6 +182,10 @@ func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string
 		last     string
 		text     []string
 		agentErr string
+		events   int
+		// other is what bai printed that is not stream-json, e.g. "Not
+		// signed in": the only clue when it gives up before the agent starts.
+		other = &capBuffer{max: 2048}
 	)
 	done := make(chan struct{})
 	go func() { // heartbeat while the agent works
@@ -208,9 +213,11 @@ func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string
 			Error string `json:"error"`
 		}
 		if json.Unmarshal(sc.Bytes(), &ev) != nil {
+			_, _ = other.Write(append(sc.Bytes(), '\n'))
 			continue
 		}
 		mu.Lock()
+		events++
 		switch ev.Type {
 		case "text":
 			text = append(text, ev.Text)
@@ -234,6 +241,12 @@ func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string
 	}
 	if waitErr != nil && summary == "" {
 		return "", fail(ErrAgentFailed, "bai", waitErr, stderr.String())
+	}
+	// bai can exit 0 without running the agent at all (not signed in, a bad
+	// flag): no stream-json means no agent ran, which is not "no changes".
+	if events == 0 {
+		return "", fail(ErrAgentFailed, "bai", errors.New("the agent did not run"),
+			strings.TrimSpace(other.String()+"\n"+stderr.String()))
 	}
 	return summary, nil
 }

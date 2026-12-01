@@ -31,6 +31,8 @@ case "$FAKE_ACTION" in
   gomod)   echo "// x" >> go.mod; echo '{"type":"text","text":"Edited go.mod"}' ;;
   none)    echo '{"type":"text","text":"Docs already match"}' ;;
   fail)    echo '{"type":"error","error":"API usage limit reached"}'; exit 1 ;;
+  maxturns) echo '{"type":"text","text":"Let me write it."}'; echo '{"type":"result","stop_reason":"max_turns"}'; exit 0 ;;
+  chatty)  echo '{"type":"text","text":"Let me fix the README."}'; echo "updated" >> README.md; echo '{"type":"tool_use","name":"edit_file"}'; echo '{"type":"text","text":"Updated README.md"}' ;;
 esac
 echo '{"type":"result","stop_reason":"end_turn"}'
 `
@@ -185,6 +187,25 @@ func TestRunAgent_AgentThatNeverRanIsAnError(t *testing.T) {
 	_, err := f.r.RunAgent(context.Background(), docsInput())
 	if errType(err) != ErrAgentFailed || !strings.Contains(err.Error(), "Not signed in") {
 		t.Fatalf("err = %v, want %s with bai's output", err, ErrAgentFailed)
+	}
+}
+
+func TestRunAgent_StoppedAtTurnLimitIsAnError(t *testing.T) {
+	f := newFixture(t, "maxturns")
+	_, err := f.r.RunAgent(context.Background(), docsInput())
+	if errType(err) != ErrAgentFailed || !strings.Contains(err.Error(), "turn limit") {
+		t.Fatalf("err = %v, want %s naming the turn limit", err, ErrAgentFailed)
+	}
+	if f.branchExists(t, "bai/docs-sync") {
+		t.Error("a run that ran out of turns was pushed")
+	}
+}
+
+func TestRunAgent_SummaryIsTheFinalReply(t *testing.T) {
+	f := newFixture(t, "chatty")
+	res, err := f.r.RunAgent(context.Background(), docsInput())
+	if err != nil || res.Summary != "Updated README.md" {
+		t.Fatalf("summary = %q, err = %v; want only the reply after the last tool call", res.Summary, err)
 	}
 }
 

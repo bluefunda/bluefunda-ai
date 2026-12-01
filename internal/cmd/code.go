@@ -1077,6 +1077,7 @@ func drainPrintStream(ch <-chan tui.StreamEvent, outputFormat string, w, errW io
 func drainPrintStreamWith(ch <-chan tui.StreamEvent, outputFormat string, w, errW io.Writer, resultFn func() (any, bool)) int {
 	var textBuf strings.Builder
 	exitCode := 0
+	stopReason := "end_turn"
 
 	for ev := range ch {
 		switch ev.Kind {
@@ -1132,8 +1133,10 @@ func drainPrintStreamWith(ch <-chan tui.StreamEvent, outputFormat string, w, err
 			} else {
 				fmt.Fprintln(errW, "error:", ev.ErrMsg)
 			}
+		case "max_turns":
+			stopReason = "max_turns"
 		case "done":
-			result, structured := map[string]any{"type": "result", "stop_reason": "end_turn"}, any(nil)
+			result, structured := map[string]any{"type": "result", "stop_reason": stopReason}, any(nil)
 			if resultFn != nil {
 				if v, ok := resultFn(); ok {
 					result["structured_output"], structured = v, v
@@ -1466,6 +1469,10 @@ func agenticLoopTUI(
 		hint = "Rerun with --max-turns N (or --continue) to keep going."
 	}
 	ch <- tui.StreamEvent{Kind: "chunk", Chunk: fmt.Sprintf("\n\n⚠  Paused after %d steps (max-turns limit). %s\n", maxTurns, hint)}
+	if codePrint {
+		// Headless callers (bai-runner) must tell "stopped early" from "done".
+		ch <- tui.StreamEvent{Kind: "max_turns"}
+	}
 	return history, nil
 }
 

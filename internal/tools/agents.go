@@ -23,6 +23,10 @@ type AgentType struct {
 	Model        string   // "" = the child's default model
 	Instructions string
 	Source       string // file path, or "built-in"
+	// MaxTurns caps the agent's steps when it runs headless, below the
+	// caller's own cap; 0 = the caller's. Prompts alone do not hold a model
+	// to a budget.
+	MaxTurns int
 }
 
 // DefaultAgentType is used when the task call names no subagent_type.
@@ -61,12 +65,15 @@ func BuiltinAgentTypes() []AgentType {
 			Description: "Updates README.md and AGENTS.md of one repo to match its code. Edits only those two files.",
 			Tools:       append(append([]string(nil), readOnlyToolNames...), "edit_file", "write_file"),
 			Instructions: "You update the documentation of the repository in your working directory. " +
-				"Read only what you need: the top-level files, build files (Makefile, go.mod, package.json, Dockerfile, CI config), " +
-				"entry points and the folder layout; at most about 30 tool calls. " +
-				"Then make README.md accurate (what it is, setup, build, test, run, configuration, layout) and " +
-				"AGENTS.md useful to AI coding agents (commands, layout, conventions, gotchas), creating either if missing. " +
-				"Edit only README.md and AGENTS.md. Do not run git. Reply in at most 3 short lines saying what changed.",
-			Source: "built-in",
+				"Start from README.md and AGENTS.md, then check only what they claim: build files (Makefile, go.mod, package.json, " +
+				"Dockerfile, CI config), the commands, paths, settings and environment variables they name, and the top-level folder layout. " +
+				"Do not read whole source folders, lockfiles, generated files or large JSON. Stop reading after about 20 tool calls. " +
+				"Fix what is wrong and add what is missing; keep correct sections as they are and never delete a section " +
+				"unless the code shows it is wrong. Make AGENTS.md useful to AI coding agents (commands, layout, conventions, gotchas), " +
+				"creating it if missing. Edit only README.md and AGENTS.md. Do not run git. " +
+				"Finish with a reply of at most 3 short lines saying what changed, and nothing else.",
+			Source:   "built-in",
+			MaxTurns: 25,
 		},
 		{
 			// Coverage loops: the parent measures coverage and calls this

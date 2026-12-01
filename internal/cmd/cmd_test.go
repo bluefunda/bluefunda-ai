@@ -1219,6 +1219,19 @@ func TestDrainPrintStream_TextMode_Chunk(t *testing.T) {
 	}
 }
 
+func TestDrainPrintStream_StreamJSON_MaxTurns(t *testing.T) {
+	ch := feedEvents([]tui.StreamEvent{
+		{Kind: "chunk", Chunk: "Paused after 25 steps"},
+		{Kind: "max_turns"},
+		{Kind: "done"},
+	})
+	var out, errOut bytes.Buffer
+	drainPrintStream(ch, "stream-json", &out, &errOut)
+	if !strings.Contains(out.String(), `"stop_reason":"max_turns"`) {
+		t.Errorf("a run that hit max-turns should say so in its result: %s", out.String())
+	}
+}
+
 func TestDrainPrintStream_TextMode_Error(t *testing.T) {
 	ch := feedEvents([]tui.StreamEvent{
 		{Kind: "error", ErrMsg: "something failed"},

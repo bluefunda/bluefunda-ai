@@ -28,6 +28,14 @@ service BFFService {
   // Stripe/Billing operations
   rpc GetStripeSubscription(GetStripeSubscriptionRequest) returns (GetStripeSubscriptionResponse);
   rpc GetStripePlans(GetStripePlansRequest) returns (GetStripePlansResponse);
+
+  // Background agent runs (bai agent run): an agent changes one or more
+  // repos on the agents node and opens a pull request per repo. Always
+  // authenticated, whatever grpc_auth.mode says (see StrictRPCs).
+  rpc StartAgentRun(StartAgentRunRequest) returns (StartAgentRunResponse);
+  rpc ListAgentRuns(ListAgentRunsRequest) returns (ListAgentRunsResponse);
+  rpc GetAgentRun(GetAgentRunRequest) returns (GetAgentRunResponse);
+  rpc CancelAgentRun(CancelAgentRunRequest) returns (CancelAgentRunResponse);
 }
 
 // User info messages
@@ -291,3 +299,81 @@ message StripePlan {
   int64 daily_token_limit = 7;
   int64 monthly_token_limit = 8;
 }
+
+// Agent run messages
+
+message StartAgentRunRequest {
+  // repos are owner/name, e.g. bluefunda/cai-gw; one pull request each.
+  repeated string repos = 1;
+  string prompt = 2;
+  // agent_type: docs-writer, test-writer, or empty for the default agent.
+  string agent_type = 3;
+  string model = 4;
+  // base defaults to main; branch to bai/<agent>-<run id>.
+  string base = 5;
+  string branch = 6;
+  // allowed: path globs the run may change. Empty: the agent type's default.
+  repeated string allowed = 7;
+  // check: a command that must pass before anything is pushed.
+  string check = 8;
+  string title = 9;
+  string body = 10;
+  // timeout_minutes bounds one round (default 45, max 180).
+  int32 timeout_minutes = 11;
+  // coverage_goal: Go test coverage in percent to reach in rounds; 0: none.
+  double coverage_goal = 12;
+  int32 max_rounds = 13;
+}
+
+message StartAgentRunResponse {
+  string id = 1;
+  string branch = 2;
+}
+
+message ListAgentRunsRequest {
+  int32 limit = 1;
+}
+
+message AgentRunSummary {
+  string id = 1;
+  // status: running, completed, failed, canceled, terminated, timed_out.
+  string status = 2;
+  string agent_type = 3;
+  repeated string repos = 4;
+  string prompt = 5;
+  int64 started_at = 6; // unix seconds
+  int64 closed_at = 7;  // unix seconds; 0 while running
+}
+
+message ListAgentRunsResponse {
+  repeated AgentRunSummary runs = 1;
+}
+
+message GetAgentRunRequest {
+  string id = 1;
+}
+
+message AgentRepoRun {
+  string repo = 1;
+  // status: running, pr_opened, no_changes, failed.
+  string status = 2;
+  int32 round = 3;
+  int32 max_rounds = 4;
+  double coverage_before = 5;
+  double coverage = 6;
+  int32 pr = 7;
+  string url = 8;
+  string error = 9;
+  string summary = 10;
+}
+
+message GetAgentRunResponse {
+  AgentRunSummary run = 1;
+  repeated AgentRepoRun repos = 2;
+}
+
+message CancelAgentRunRequest {
+  string id = 1;
+}
+
+message CancelAgentRunResponse {}

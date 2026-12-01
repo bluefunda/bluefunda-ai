@@ -130,15 +130,25 @@ func bffConn() (*caigrpc.Conn, *config.Config, error) {
 
 // bffConnTo is bffConn for the backend that target picks from the config.
 func bffConnTo(target func(*config.Config) string) (*caigrpc.Conn, *config.Config, error) {
+	ts, cfg, err := userTokens()
+	if err != nil {
+		return nil, cfg, err
+	}
+	conn, err := caigrpc.Dial(target(cfg), ts)
+	if err != nil {
+		return nil, cfg, err
+	}
+	return conn, cfg, nil
+}
+
+// userTokens returns the signed-in user's access tokens, refreshed as
+// needed: for gRPC (bffConnTo) and for the HTTP API (apiRequest).
+func userTokens() (*caigrpc.TokenSource, *config.Config, error) {
 	cfg := loadConfig()
 	// BAI_TOKEN_COMMAND prints an access token on demand, for headless runs
 	// that outlive one token (e.g. bai-runner's short-lived service tokens).
 	if command := app.Getenv("TOKEN_COMMAND"); command != "" {
-		conn, err := caigrpc.Dial(target(cfg), caigrpc.NewFuncTokenSource(caigrpc.CommandTokens(command)))
-		if err != nil {
-			return nil, cfg, err
-		}
-		return conn, cfg, nil
+		return caigrpc.NewFuncTokenSource(caigrpc.CommandTokens(command)), cfg, nil
 	}
 	if cfg.Auth.AccessToken == "" {
 		return nil, cfg, fmt.Errorf("not signed in — run `%s login`", app.Current().Name)
@@ -154,13 +164,7 @@ func bffConnTo(target func(*config.Config) string) (*caigrpc.Conn, *config.Confi
 		}
 		return tok.AccessToken, nil
 	}
-
-	ts := caigrpc.NewTokenSource(cfg, refreshFunc)
-	conn, err := caigrpc.Dial(target(cfg), ts)
-	if err != nil {
-		return nil, cfg, err
-	}
-	return conn, cfg, nil
+	return caigrpc.NewTokenSource(cfg, refreshFunc), cfg, nil
 }
 
 // formatVersion returns "v<ver>" for release builds, or the raw string (e.g. "dev") otherwise.

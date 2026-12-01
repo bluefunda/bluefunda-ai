@@ -104,6 +104,10 @@ func init() {
 	agentStatusCmd.Flags().BoolVarP(&agentWait, "watch", "w", false, "keep showing progress until the run ends")
 
 	agentCmd.AddCommand(agentRunCmd, agentListCmd, agentStatusCmd, agentCancelCmd)
+	// Errors here are messages for the user, not misuse: no usage dump.
+	for _, c := range agentCmd.Commands() {
+		c.SilenceUsage = true
+	}
 }
 
 func runAgentRun(cmd *cobra.Command, args []string) error {
@@ -308,7 +312,12 @@ func agentRPCError(op string, err error) error {
 		return errors.New("this server does not support background agent runs yet")
 	case codes.Unauthenticated:
 		return errors.New("not signed in or the session expired — run `bai login`")
-	case codes.FailedPrecondition, codes.InvalidArgument, codes.NotFound:
+	case codes.FailedPrecondition:
+		if strings.Contains(st.Message(), "GitHub") {
+			return errors.New(st.Message() + ", or run: bai github connect")
+		}
+		return errors.New(st.Message())
+	case codes.InvalidArgument, codes.NotFound:
 		return errors.New(st.Message())
 	}
 	return fmt.Errorf("%s: %s", op, st.Message())

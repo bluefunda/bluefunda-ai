@@ -207,6 +207,7 @@ func init() {
 		memoryCmd,
 		scheduleCmd,
 		agentCmd,
+		githubCmd,
 		daemonCmd,
 		mcpCmd,
 		tipsCmd,

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.73.3](https://github.com/bluefunda/bluefunda-ai/compare/v1.73.2...v1.73.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **runner:** clean agent summaries and stop half-done runs ([#436](https://github.com/bluefunda/bluefunda-ai/issues/436)) ([1a15f5b](https://github.com/bluefunda/bluefunda-ai/commit/1a15f5beae1bf31c747e0c604d42cf5a4554c16f))
+
 ## [1.73.2](https://github.com/bluefunda/bluefunda-ai/compare/v1.73.1...v1.73.2) (2026-12-01)
 
 

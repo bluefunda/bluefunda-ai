@@ -1,0 +1,415 @@
+package runner
+
+import (
+	"bufio"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/temporal"
+
+	"github.com/bluefunda/bluefunda-ai/internal/tools"
+)
+
+const (
+	// heartbeatEvery is how often RunAgent reports progress; trm-worker's
+	// heartbeat timeout (2m) must be well above it.
+	heartbeatEvery = 20 * time.Second
+	// agentMaxTurns bounds the agent's loop.
+	agentMaxTurns = 60
+	// checkTimeout bounds the Check command.
+	checkTimeout = 20 * time.Minute
+	// maxSummary caps the agent summary returned (it goes into the PR).
+	maxSummary  = 4000
+	commitName  = "bai-runner"
+	commitEmail = "bai-runner@users.noreply.github.com"
+)
+
+// Runner runs agents. Register its RunAgent method as ActivityName.
+type Runner struct {
+	// WorkDir holds one temporary directory per run, removed afterwards.
+	WorkDir string
+	// Bai is the bai binary.
+	Bai string
+	// GitHubURL is where repos are cloned from (https://github.com; a local
+	// directory in tests).
+	GitHubURL string
+	// Env is bai's environment: PATH, HOME and bai's own settings (BAI_BFF,
+	// BAI_DOMAIN...). Never the GitHub token, and never a long-lived secret:
+	// whatever the agent runs can read it.
+	Env []string
+	// Token returns a fresh BlueFunda access token for bai. Each run keeps it
+	// in a file that bai reads through BAI_TOKEN_COMMAND, refreshed while the
+	// run lasts, so the service user's credentials never reach bai.
+	Token func(ctx context.Context) (string, error)
+	// TokenRefresh is how often a run's token file is refreshed.
+	TokenRefresh time.Duration
+}
+
+// RunAgent clones in.Repo at in.Base, creates in.Branch, runs bai on
+// in.Prompt, checks the changes against in.Allowed and in.Check, commits and
+// pushes in.Branch. It never force-pushes and pushes nothing else.
+func (r *Runner) RunAgent(ctx context.Context, in Input) (Result, error) {
+	if err := validate(in); err != nil {
+		return Result{}, err
+	}
+	dir, err := os.MkdirTemp(r.WorkDir, "run-*")
+	if err != nil {
+		return Result{}, fmt.Errorf("workspace: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	repo := filepath.Join(dir, "repo")
+	g := git{token: in.Token}
+
+	heartbeat(ctx, "cloning "+in.Repo)
+	url := strings.TrimRight(r.GitHubURL, "/") + "/" + in.Repo + ".git"
+	if out, err := g.run(ctx, dir, "clone", "--depth", "50", "--branch", in.Base, "--single-branch", url, repo); err != nil {
+		return Result{}, fail(ErrCloneFailed, "clone "+in.Repo+"@"+in.Base, err, out)
+	}
+	if out, err := g.run(ctx, repo, "checkout", "-b", in.Branch); err != nil {
+		return Result{}, fail(ErrCloneFailed, "create branch "+in.Branch, err, out)
+	}
+
+	summary, err := r.runBai(ctx, dir, repo, in)
+	if err != nil {
+		return Result{}, err
+	}
+
+	changed, err := g.changed(ctx, repo)
+	if err != nil {
+		return Result{}, err
+	}
+	if len(changed) == 0 {
+		return Result{Summary: summary}, nil
+	}
+	if bad := outside(changed, in.Allowed); len(bad) > 0 {
+		return Result{}, temporal.NewNonRetryableApplicationError(
+			fmt.Sprintf("the agent changed %s, outside the allowed paths %v; nothing was pushed", strings.Join(bad, ", "), in.Allowed),
+			ErrDisallowedChange, nil)
+	}
+	if in.Check != "" {
+		heartbeat(ctx, "checking: "+in.Check)
+		if out, err := r.check(ctx, repo, in.Check); err != nil {
+			return Result{}, fail(ErrCheckFailed, "check "+in.Check, err, out)
+		}
+	}
+
+	heartbeat(ctx, "pushing "+in.Branch)
+	if out, err := g.run(ctx, repo, "add", "-A"); err != nil {
+		return Result{}, fail(ErrPushFailed, "stage changes", err, out)
+	}
+	if out, err := g.run(ctx, repo, "-c", "user.name="+commitName, "-c", "user.email="+commitEmail,
+		"commit", "-q", "-m", in.CommitMessage); err != nil {
+		return Result{}, fail(ErrPushFailed, "commit", err, out)
+	}
+	if out, err := g.run(ctx, repo, "push", "origin", "HEAD:refs/heads/"+in.Branch); err != nil {
+		return Result{}, fail(ErrPushFailed, "push "+in.Branch+" (it may already exist)", err, out)
+	}
+	return Result{Pushed: true, Changed: changed, Summary: summary}, nil
+}
+
+func validate(in Input) error {
+	owner, name, ok := strings.Cut(in.Repo, "/")
+	switch {
+	case !ok || owner == "" || name == "" || strings.Contains(name, "/") || strings.Contains(in.Repo, ".."):
+		return invalid("repo %q must be owner/name", in.Repo)
+	case !strings.HasPrefix(in.Branch, BranchPrefix) || len(in.Branch) == len(BranchPrefix):
+		return invalid("branch %q must start with %s", in.Branch, BranchPrefix)
+	case in.Base == "" || in.Base == in.Branch:
+		return invalid("base %q must be set and differ from the branch", in.Base)
+	case strings.TrimSpace(in.Prompt) == "" || strings.TrimSpace(in.CommitMessage) == "":
+		return invalid("prompt and commit message are required")
+	case in.Token == "":
+		return invalid("no repo token")
+	}
+	return nil
+}
+
+func invalid(format string, a ...any) error {
+	return temporal.NewNonRetryableApplicationError(fmt.Sprintf(format, a...), ErrInvalidInput, nil)
+}
+
+// fail is a non-retryable error carrying the tail of a command's output.
+func fail(typ, op string, err error, out string) error {
+	msg := op + ": " + err.Error()
+	if t := tail(out, 800); t != "" {
+		msg += ": " + t
+	}
+	return temporal.NewNonRetryableApplicationError(msg, typ, err)
+}
+
+// runBai runs the agent in repo and returns its final text. dir (outside the
+// clone) holds the token file bai reads its BlueFunda token from.
+func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (string, error) {
+	args, err := tools.AgentCommandArgs(in.AgentType, in.Model, in.Prompt, agentMaxTurns)
+	if err != nil {
+		return "", temporal.NewNonRetryableApplicationError(err.Error(), ErrInvalidInput, err)
+	}
+	tokenFile := filepath.Join(dir, "bai-token")
+	stopTokens, err := r.keepToken(ctx, tokenFile)
+	if err != nil {
+		return "", fail(ErrAgentFailed, "get a BlueFunda token", err, "")
+	}
+	defer stopTokens()
+
+	cmd := exec.CommandContext(ctx, r.Bai, args...)
+	cmd.Dir = repo
+	cmd.Env = append(append([]string(nil), r.Env...), "BAI_TOKEN_COMMAND=cat "+tokenFile)
+	stderr := &capBuffer{max: 4096}
+	cmd.Stderr = stderr
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	heartbeat(ctx, "running bai")
+	if err := cmd.Start(); err != nil {
+		return "", fail(ErrAgentFailed, "start bai", err, "")
+	}
+
+	var (
+		mu       sync.Mutex
+		calls    int
+		last     string
+		text     []string
+		agentErr string
+	)
+	done := make(chan struct{})
+	go func() { // heartbeat while the agent works
+		t := time.NewTicker(heartbeatEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				mu.Lock()
+				msg := fmt.Sprintf("bai: %d tool calls · %s", calls, last)
+				mu.Unlock()
+				heartbeat(ctx, msg)
+			}
+		}
+	}()
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 4<<20), 4<<20)
+	for sc.Scan() {
+		var ev struct {
+			Type  string `json:"type"`
+			Text  string `json:"text"`
+			Name  string `json:"name"`
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(sc.Bytes(), &ev) != nil {
+			continue
+		}
+		mu.Lock()
+		switch ev.Type {
+		case "text":
+			text = append(text, ev.Text)
+		case "tool_use":
+			calls++
+			last = ev.Name
+		case "error":
+			agentErr = ev.Error
+		}
+		mu.Unlock()
+	}
+	waitErr := cmd.Wait()
+	close(done)
+
+	summary := tail(strings.TrimSpace(strings.Join(text, "")), maxSummary)
+	if ctx.Err() != nil {
+		return "", ctx.Err() // timed out or cancelled: Temporal reports it
+	}
+	if agentErr != "" && summary == "" {
+		return "", temporal.NewNonRetryableApplicationError("bai: "+agentErr, ErrAgentFailed, nil)
+	}
+	if waitErr != nil && summary == "" {
+		return "", fail(ErrAgentFailed, "bai", waitErr, stderr.String())
+	}
+	return summary, nil
+}
+
+// keepToken writes a fresh token to file now and every TokenRefresh until
+// the returned stop is called.
+func (r *Runner) keepToken(ctx context.Context, file string) (stop func(), err error) {
+	write := func() error {
+		tok, err := r.Token(ctx)
+		if err != nil {
+			return err
+		}
+		tmp := file + ".tmp"
+		if err := os.WriteFile(tmp, []byte(tok), 0o600); err != nil {
+			return err
+		}
+		return os.Rename(tmp, file)
+	}
+	if err := write(); err != nil {
+		return nil, err
+	}
+	every := r.TokenRefresh
+	if every <= 0 {
+		every = time.Minute
+	}
+	done := make(chan struct{})
+	go func() {
+		t := time.NewTicker(every)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				if err := write(); err != nil {
+					activity.GetLogger(ctx).Warn("token refresh failed; bai keeps the last one", "error", err)
+				}
+			}
+		}
+	}()
+	return func() { close(done) }, nil
+}
+
+func (r *Runner) check(ctx context.Context, repo, command string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	cmd.Dir = repo
+	cmd.Env = r.Env
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// heartbeat records progress when running as an activity (tests call
+// RunAgent directly too).
+func heartbeat(ctx context.Context, details string) {
+	if activity.IsActivity(ctx) {
+		activity.RecordHeartbeat(ctx, details)
+	}
+}
+
+// outside returns the changed paths no Allowed glob matches; nil Allowed
+// allows everything. A glob without "/" matches a file name at any depth
+// ("*.md", "README.md"); one with "/" matches the path from the repo root
+// ("docs/*.md"); a leading "**/" matches at any depth ("**/*_test.go").
+func outside(changed, allowed []string) []string {
+	if len(allowed) == 0 {
+		return nil
+	}
+	var bad []string
+	for _, p := range changed {
+		if !allowedPath(p, allowed) {
+			bad = append(bad, p)
+		}
+	}
+	return bad
+}
+
+func allowedPath(p string, allowed []string) bool {
+	for _, g := range allowed {
+		g = strings.TrimPrefix(g, "./")
+		if rest, ok := strings.CutPrefix(g, "**/"); ok {
+			if !strings.Contains(rest, "/") {
+				if m, _ := path.Match(rest, path.Base(p)); m {
+					return true
+				}
+				continue
+			}
+			for sub := p; ; {
+				if m, _ := path.Match(rest, sub); m {
+					return true
+				}
+				i := strings.Index(sub, "/")
+				if i < 0 {
+					break
+				}
+				sub = sub[i+1:]
+			}
+			continue
+		}
+		target := p
+		if !strings.Contains(g, "/") {
+			target = path.Base(p)
+		}
+		if m, _ := path.Match(g, target); m {
+			return true
+		}
+	}
+	return false
+}
+
+// git runs git with the run's token as an HTTP header, never in a URL or in
+// the clone's config, so the agent cannot read it from the repo.
+type git struct{ token string }
+
+func (g git) run(ctx context.Context, dir string, args ...string) (string, error) {
+	auth := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + g.token))
+	full := append([]string{"-c", "http.extraHeader=Authorization: Basic " + auth}, args...)
+	cmd := exec.CommandContext(ctx, "git", full...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	out, err := cmd.CombinedOutput()
+	return strings.ReplaceAll(string(out), g.token, "***"), err
+}
+
+// changed lists the paths that differ from HEAD, untracked files included.
+func (g git) changed(ctx context.Context, repo string) ([]string, error) {
+	out, err := g.run(ctx, repo, "status", "--porcelain", "-z", "--untracked-files=all")
+	if err != nil {
+		return nil, fail(ErrAgentFailed, "list changes", err, out)
+	}
+	var paths []string
+	fields := strings.Split(out, "\x00")
+	for i := 0; i < len(fields); i++ {
+		f := fields[i]
+		if len(f) < 4 {
+			continue
+		}
+		paths = append(paths, f[3:])
+		if f[0] == 'R' || f[0] == 'C' { // rename/copy: the next field is the source
+			if i+1 < len(fields) {
+				paths = append(paths, fields[i+1])
+				i++
+			}
+		}
+	}
+	return paths, nil
+}
+
+func tail(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= n {
+		return s
+	}
+	return "…" + s[len(s)-n:]
+}
+
+// capBuffer keeps the last max bytes written.
+type capBuffer struct {
+	mu  sync.Mutex
+	max int
+	b   []byte
+}
+
+func (c *capBuffer) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.b = append(c.b, p...)
+	if over := len(c.b) - c.max; over > 0 {
+		c.b = append([]byte(nil), c.b[over:]...)
+	}
+	return len(p), nil
+}
+
+func (c *capBuffer) String() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return string(c.b)
+}

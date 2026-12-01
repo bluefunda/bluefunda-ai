@@ -1,0 +1,229 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"go.temporal.io/sdk/temporal"
+)
+
+const runToken = "ghs_runtoken123"
+
+// fakeBai stands in for bai: it checks it got its BlueFunda token through
+// BAI_TOKEN_COMMAND and that the GitHub token is nowhere in the clone, then
+// does what FAKE_ACTION says and prints stream-json like bai.
+const fakeBai = `#!/bin/sh
+tok=$(sh -c "$BAI_TOKEN_COMMAND")
+if [ "$tok" != "bf-access-token" ]; then echo '{"type":"error","error":"no bluefunda token"}'; exit 1; fi
+if grep -rq "ghs_runtoken123" .git/config 2>/dev/null || env | grep -q "ghs_runtoken123"; then
+  echo '{"type":"error","error":"github token leaked to the agent"}'; exit 1
+fi
+echo '{"type":"tool_use","name":"read_file"}'
+case "$FAKE_ACTION" in
+  readme)  echo "updated" >> README.md; echo '{"type":"text","text":"Updated README.md"}' ;;
+  newfile) echo "# Agents" > AGENTS.md; echo '{"type":"text","text":"Added AGENTS.md"}' ;;
+  gomod)   echo "// x" >> go.mod; echo '{"type":"text","text":"Edited go.mod"}' ;;
+  none)    echo '{"type":"text","text":"Docs already match"}' ;;
+  fail)    echo '{"type":"error","error":"API usage limit reached"}'; exit 1 ;;
+esac
+echo '{"type":"result","stop_reason":"end_turn"}'
+`
+
+type fixture struct {
+	r      *Runner
+	origin string // bare repo acme/api.git
+}
+
+func run(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@x", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@x")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func newFixture(t *testing.T, action string) *fixture {
+	t.Helper()
+	root := t.TempDir()
+	origin := filepath.Join(root, "gh", "acme", "api.git")
+	run(t, root, "init", "-q", "--bare", "-b", "main", origin)
+	seed := filepath.Join(root, "seed")
+	run(t, root, "init", "-q", "-b", "main", seed)
+	if err := os.WriteFile(filepath.Join(seed, "README.md"), []byte("# api\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(seed, "go.mod"), []byte("module api\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, seed, "add", "-A")
+	run(t, seed, "commit", "-q", "-m", "init")
+	run(t, seed, "push", "-q", origin, "main")
+
+	bai := filepath.Join(root, "bai")
+	if err := os.WriteFile(bai, []byte(fakeBai), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	work := filepath.Join(root, "work")
+	if err := os.Mkdir(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return &fixture{
+		origin: origin,
+		r: &Runner{
+			WorkDir:   work,
+			Bai:       bai,
+			GitHubURL: "file://" + filepath.Join(root, "gh"),
+			Env:       []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "FAKE_ACTION=" + action},
+			Token:     func(context.Context) (string, error) { return "bf-access-token", nil },
+		},
+	}
+}
+
+func docsInput() Input {
+	return Input{
+		Repo: "acme/api", Base: "main", Branch: "bai/docs-sync", AgentType: "docs-writer",
+		Prompt: "Update the docs", Allowed: []string{"*.md"}, CommitMessage: "docs: update README and AGENTS.md",
+		Token: runToken,
+	}
+}
+
+func errType(err error) string {
+	var ae *temporal.ApplicationError
+	if errors.As(err, &ae) {
+		return ae.Type()
+	}
+	return ""
+}
+
+func (f *fixture) branchExists(t *testing.T, branch string) bool {
+	t.Helper()
+	out, _ := exec.Command("git", "-C", f.origin, "branch", "--list", branch).Output()
+	return strings.TrimSpace(string(out)) != ""
+}
+
+func TestRunAgent_PushesTheBranch(t *testing.T) {
+	for action, want := range map[string]string{"readme": "README.md", "newfile": "AGENTS.md"} {
+		t.Run(action, func(t *testing.T) {
+			f := newFixture(t, action)
+			res, err := f.r.RunAgent(context.Background(), docsInput())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !res.Pushed || len(res.Changed) != 1 || res.Changed[0] != want || !strings.Contains(res.Summary, want) {
+				t.Errorf("result = %+v", res)
+			}
+			msg := run(t, f.origin, "log", "-1", "--format=%an|%s", "bai/docs-sync")
+			if msg != "bai-runner|docs: update README and AGENTS.md" {
+				t.Errorf("pushed commit = %q", msg)
+			}
+			if main := run(t, f.origin, "log", "-1", "--format=%s", "main"); main != "init" {
+				t.Errorf("main moved to %q; only the bai/ branch may be pushed", main)
+			}
+			entries, _ := os.ReadDir(f.r.WorkDir)
+			if len(entries) != 0 {
+				t.Errorf("workspace not removed: %v", entries)
+			}
+		})
+	}
+}
+
+func TestRunAgent_NoChangesPushesNothing(t *testing.T) {
+	f := newFixture(t, "none")
+	res, err := f.r.RunAgent(context.Background(), docsInput())
+	if err != nil || res.Pushed || res.Summary != "Docs already match" {
+		t.Fatalf("result = %+v, err = %v", res, err)
+	}
+	if f.branchExists(t, "bai/docs-sync") {
+		t.Error("nothing to push, but the branch exists")
+	}
+}
+
+func TestRunAgent_ChangeOutsideAllowedIsNotPushed(t *testing.T) {
+	f := newFixture(t, "gomod")
+	_, err := f.r.RunAgent(context.Background(), docsInput())
+	if errType(err) != ErrDisallowedChange || !strings.Contains(err.Error(), "go.mod") {
+		t.Fatalf("err = %v, want %s naming go.mod", err, ErrDisallowedChange)
+	}
+	if f.branchExists(t, "bai/docs-sync") {
+		t.Error("a disallowed change was pushed")
+	}
+}
+
+func TestRunAgent_FailingCheckIsNotPushed(t *testing.T) {
+	f := newFixture(t, "readme")
+	in := docsInput()
+	in.Check = "echo 'lint: README too short' >&2; exit 1"
+	_, err := f.r.RunAgent(context.Background(), in)
+	if errType(err) != ErrCheckFailed || !strings.Contains(err.Error(), "README too short") {
+		t.Fatalf("err = %v, want %s with the check output", err, ErrCheckFailed)
+	}
+	if f.branchExists(t, "bai/docs-sync") {
+		t.Error("a run whose check failed was pushed")
+	}
+}
+
+func TestRunAgent_AgentErrorIsReported(t *testing.T) {
+	f := newFixture(t, "fail")
+	_, err := f.r.RunAgent(context.Background(), docsInput())
+	if errType(err) != ErrAgentFailed || !strings.Contains(err.Error(), "API usage limit reached") {
+		t.Fatalf("err = %v, want %s with bai's error", err, ErrAgentFailed)
+	}
+}
+
+func TestRunAgent_RejectsBadInput(t *testing.T) {
+	cases := map[string]func(*Input){
+		"branch outside bai/": func(in *Input) { in.Branch = "main" },
+		"branch is base":      func(in *Input) { in.Base = "bai/docs-sync" },
+		"repo path traversal": func(in *Input) { in.Repo = "acme/../x" },
+		"no token":            func(in *Input) { in.Token = "" },
+		"unknown agent":       func(in *Input) { in.AgentType = "nope" },
+	}
+	for name, edit := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, "readme")
+			in := docsInput()
+			edit(&in)
+			if _, err := f.r.RunAgent(context.Background(), in); errType(err) != ErrInvalidInput {
+				t.Fatalf("err = %v, want %s", err, ErrInvalidInput)
+			}
+			if f.branchExists(t, "bai/docs-sync") {
+				t.Error("an invalid run pushed")
+			}
+		})
+	}
+}
+
+func TestAllowedPath(t *testing.T) {
+	cases := []struct {
+		path    string
+		allowed []string
+		ok      bool
+	}{
+		{"README.md", []string{"*.md"}, true},
+		{"docs/guide.md", []string{"*.md"}, true},
+		{"go.mod", []string{"*.md"}, false},
+		{"AGENTS.md", []string{"README.md", "AGENTS.md"}, true},
+		{"internal/x/y_test.go", []string{"**/*_test.go"}, true},
+		{"internal/x/y.go", []string{"**/*_test.go"}, false},
+		{"docs/a.md", []string{"docs/*.md"}, true},
+		{"other/a.md", []string{"docs/*.md"}, false},
+		{"a/b/testdata/x.json", []string{"**/testdata/*"}, true},
+	}
+	for _, c := range cases {
+		if got := allowedPath(c.path, c.allowed); got != c.ok {
+			t.Errorf("allowedPath(%q, %q) = %v, want %v", c.path, c.allowed, got, c.ok)
+		}
+	}
+	if outside([]string{"go.mod"}, nil) != nil {
+		t.Error("no Allowed globs should allow everything")
+	}
+}

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/spf13/pflag"
@@ -76,5 +77,24 @@ func TestChildError_PrefersErrorLineOverUsage(t *testing.T) {
 	}
 	if got := childError("  plain failure \n"); got != "plain failure" {
 		t.Errorf("childError() = %q", got)
+	}
+}
+
+func TestAgentCommandArgs(t *testing.T) {
+	args, err := AgentCommandArgs("docs-writer", "openai", "Update the docs", 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(args, " ")
+	for _, want := range []string{"--print", "--output-format stream-json", "--auto", "--model openai", "--max-turns 30", "--tools="} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("args %q are missing %q", args, want)
+		}
+	}
+	if last := args[len(args)-1]; !strings.HasSuffix(last, "## Task\n\nUpdate the docs") || args[len(args)-2] != "--" {
+		t.Errorf("the prompt should follow --, after the agent's instructions: %q", last)
+	}
+	if _, err := AgentCommandArgs("nope", "", "x", 0); err == nil {
+		t.Error("an unknown agent type should be an error")
 	}
 }

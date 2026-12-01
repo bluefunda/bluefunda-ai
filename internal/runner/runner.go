@@ -114,6 +114,21 @@ func (r *Runner) RunAgent(ctx context.Context, in Input) (Result, error) {
 	if len(changed) == 0 {
 		return res, nil
 	}
+	if dropped, err := g.dropStray(ctx, repo, changed, in.Allowed); err != nil {
+		return Result{}, err
+	} else if len(dropped) > 0 {
+		// Scratch files the agent left (coverage profiles, test binaries)
+		// are not its work: drop them rather than fail the run over them.
+		if activity.IsActivity(ctx) {
+			activity.GetLogger(ctx).Info("dropped new files outside the allowed paths", "repo", in.Repo, "files", dropped)
+		}
+		if changed, err = g.changed(ctx, repo); err != nil {
+			return Result{}, err
+		}
+		if len(changed) == 0 {
+			return res, nil
+		}
+	}
 	if bad := outside(changed, in.Allowed); len(bad) > 0 {
 		return Result{}, temporal.NewNonRetryableApplicationError(
 			fmt.Sprintf("the agent changed %s, outside the allowed paths %v; nothing was pushed", strings.Join(bad, ", "), in.Allowed),
@@ -481,6 +496,37 @@ func (g git) run(ctx context.Context, dir string, args ...string) (string, error
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	out, err := cmd.CombinedOutput()
 	return strings.ReplaceAll(string(out), g.token, "***"), err
+}
+
+// dropStray deletes the new, untracked files among changed that no allowed
+// glob matches, and returns them. Changes to tracked files are left for the
+// allowed check to reject.
+func (g git) dropStray(ctx context.Context, repo string, changed, allowed []string) ([]string, error) {
+	bad := outside(changed, allowed)
+	if len(bad) == 0 {
+		return nil, nil
+	}
+	out, err := g.run(ctx, repo, "ls-files", "--others", "--exclude-standard", "-z")
+	if err != nil {
+		return nil, fail(ErrAgentFailed, "list untracked files", err, out)
+	}
+	untracked := map[string]bool{}
+	for _, p := range strings.Split(out, "\x00") {
+		if p != "" {
+			untracked[p] = true
+		}
+	}
+	var dropped []string
+	for _, p := range bad {
+		if !untracked[p] || !filepath.IsLocal(p) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(repo, p)); err != nil {
+			return nil, fmt.Errorf("remove %s: %w", p, err)
+		}
+		dropped = append(dropped, p)
+	}
+	return dropped, nil
 }
 
 // changed lists the paths that differ from HEAD, untracked files included.

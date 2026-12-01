@@ -32,6 +32,8 @@ case "$FAKE_ACTION" in
   none)    echo '{"type":"text","text":"Docs already match"}' ;;
   fail)    echo '{"type":"error","error":"API usage limit reached"}'; exit 1 ;;
   maxturns) echo '{"type":"text","text":"Let me write it."}'; echo '{"type":"result","stop_reason":"max_turns"}'; exit 0 ;;
+  scratch) echo "x" > c.out; echo "updated" >> README.md; echo '{"type":"text","text":"Updated README.md"}' ;;
+  scratchonly) echo "x" > c.out; echo '{"type":"text","text":"Nothing to add"}' ;;
   halfdone) echo "half" >> README.md; echo '{"type":"tool_use","name":"edit_file"}'; echo '{"type":"text","text":"Half the docs. ⚠  Paused after 25 steps (max-turns limit). Rerun with --max-turns N."}'; echo '{"type":"result","stop_reason":"max_turns"}'; exit 0 ;;
   chatty)  echo '{"type":"text","text":"Let me fix the README."}'; echo "updated" >> README.md; echo '{"type":"tool_use","name":"edit_file"}'; echo '{"type":"text","text":"Updated README.md"}' ;;
 esac
@@ -335,5 +337,24 @@ func TestGoCoverage(t *testing.T) {
 	got := goCoverage(context.Background(), os.Environ(), dir, filepath.Join(t.TempDir(), "cover.out"))
 	if got != 50 {
 		t.Errorf("goCoverage = %v, want 50 (Add covered, Sub not)", got)
+	}
+}
+
+func TestRunAgent_DropsScratchFilesOutsideAllowed(t *testing.T) {
+	f := newFixture(t, "scratch")
+	res, err := f.r.RunAgent(context.Background(), docsInput())
+	if err != nil || !res.Pushed || len(res.Changed) != 1 || res.Changed[0] != "README.md" {
+		t.Fatalf("result = %+v, err = %v; want README.md pushed and c.out dropped", res, err)
+	}
+	if files := run(t, f.origin, "ls-tree", "--name-only", "bai/docs-sync"); strings.Contains(files, "c.out") {
+		t.Errorf("c.out was pushed: %s", files)
+	}
+}
+
+func TestRunAgent_OnlyScratchFilesIsNoChanges(t *testing.T) {
+	f := newFixture(t, "scratchonly")
+	res, err := f.r.RunAgent(context.Background(), docsInput())
+	if err != nil || res.Pushed {
+		t.Fatalf("result = %+v, err = %v; want no changes", res, err)
 	}
 }

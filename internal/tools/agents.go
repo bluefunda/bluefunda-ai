@@ -83,7 +83,8 @@ func BuiltinAgentTypes() []AgentType {
 			Description: "Adds unit tests to one repo to raise coverage toward a target. Changes only test files.",
 			Tools:       append(append([]string(nil), readOnlyToolNames...), "edit_file", "write_file", "bash"),
 			Instructions: "You raise unit-test coverage of the repository in your working directory. " +
-				"Measure coverage first with the repo's own tooling (e.g. go test ./... -coverprofile=c.out && go tool cover -func=c.out; " +
+				"Measure coverage first with the repo's own tooling (e.g. go test ./... -coverprofile=/tmp/c.out && go tool cover -func=/tmp/c.out; " +
+				"keep coverage profiles and other scratch files out of the repository. " +
 				"npm test -- --coverage; ./gradlew test jacocoTestReport). Add focused, meaningful tests for the least-covered code, " +
 				"following the repo's existing test style. Never change non-test code; if code is untestable as written, say so instead. " +
 				"Re-run the tests after each batch; all tests must pass. Stop at the target the task gives, or when further gains need " +

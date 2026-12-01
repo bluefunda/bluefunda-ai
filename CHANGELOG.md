@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.77.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.76.0...v1.77.0) (2026-12-01)
+
+
+### Features
+
+* **runner:** download private Go modules before the agent starts ([#446](https://github.com/bluefunda/bluefunda-ai/issues/446)) ([e6858eb](https://github.com/bluefunda/bluefunda-ai/commit/e6858ebf84ba9d53c0a007b67b7fdaf00a8df471))
+
 ## [1.76.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.75.1...v1.76.0) (2026-12-01)
 
 

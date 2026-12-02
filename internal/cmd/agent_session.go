@@ -10,11 +10,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
-
-	"github.com/spf13/cobra"
 
 	pb "github.com/bluefunda/bluefunda-ai/api/proto/bff"
 	"github.com/bluefunda/bluefunda-ai/internal/app"
@@ -110,9 +107,9 @@ func (t *agentTracker) notices() []string {
 	return out
 }
 
-// startBackgroundRun starts a run and describes it. inSession: started from
-// an interactive session, which shows a notice when the run ends.
-func startBackgroundRun(req *pb.StartAgentRunRequest, inSession bool) (string, error) {
+// startBackgroundRun starts a run, tracks it for the session's notices, and
+// describes it.
+func startBackgroundRun(req *pb.StartAgentRunRequest) (string, error) {
 	conn, _, err := bffConn()
 	if err != nil {
 		return "", err
@@ -124,14 +121,10 @@ func startBackgroundRun(req *pb.StartAgentRunRequest, inSession bool) (string, e
 	if err != nil {
 		return "", agentRPCError("start the run", err)
 	}
-	where := "you can close this machine"
-	if inSession {
-		sessionRuns.add(resp.GetId())
-		where = "a notice shows here when it ends"
-	}
-	return fmt.Sprintf("Started background run %s on %s (branch %s). It runs on the server, one pull request per repo; "+
-		"%s. Follow it with: %s agent status %s",
-		resp.GetId(), strings.Join(req.GetRepos(), ", "), resp.GetBranch(), where, app.Current().Name, resp.GetId()), nil
+	sessionRuns.add(resp.GetId())
+	return fmt.Sprintf("Started background run %s on %s (branch %s). It runs on the server, one pull request per repo, "+
+		"and keeps going if you exit; a notice shows here when it ends.",
+		resp.GetId(), strings.Join(req.GetRepos(), ", "), resp.GetBranch()), nil
 }
 
 // ── Repos from folders ───────────────────────────────────────────────────────
@@ -255,7 +248,7 @@ func agentRunsPack() tools.Pack {
 						return "", err
 					}
 					req.Model = a.Model
-					return startBackgroundRun(req, true)
+					return startBackgroundRun(req)
 				},
 			},
 			{
@@ -375,87 +368,27 @@ func registerAgentRunsPack() {
 
 // ── /agent ───────────────────────────────────────────────────────────────────
 
-const agentSlashUsage = `/agent docs [repos…]             README.md and AGENTS.md, one PR per repo
-/agent coverage 90 [repos…]      tests in rounds until 90% coverage
-/agent <prompt>                  any task on this folder's repo
-/agent status [id] · /agent list · /agent cancel <id>
-Repos: owner/name or folder names here; none = this folder's repo. Runs go on after you exit.`
+// agentSlashPrompt turns `/agent <anything>` into a request the model
+// carries out with the background run tools: the user says what they want
+// in plain words, the model works out repos, agent type and goal, and the
+// approval prompt confirms before anything starts.
+const agentSlashPrompt = `Background agent run request: $ARGUMENTS
 
-// agentSlashCommand is /agent: background runs from the input box.
+Do this on BlueFunda's servers with the background_agent_* tools, not locally.
+- Work out the repos: none named → this folder's repo; "all repos here" or
+  names of sub-folders → list the folders (background_agent_status shows the
+  repo folders here) and pass their names.
+- README/AGENTS.md → agent docs-writer; tests or coverage → agent test-writer
+  with coverage_goal; anything else → no agent, pass the request as the prompt.
+- Status, list or cancel → background_agent_status / background_agent_cancel.
+- Nothing asked (empty request) → show the user's recent runs.
+Before starting, say in one line what will run on which repos.`
+
+// agentSlashCommand is /agent: background runs in plain words.
 func agentSlashCommand() tui.SlashCommand {
 	return tui.SlashCommand{
 		Name:        "/agent",
-		Description: "Run on the server in the background, one PR per repo  /agent docs | /agent coverage 90 | /agent status",
-		Run:         runAgentSlash,
+		Description: "Run in the background on the server, one PR per repo: /agent update the docs in all repos here",
+		Prompt:      agentSlashPrompt,
 	}
-}
-
-func runAgentSlash(args string) (string, error) {
-	f := strings.Fields(args)
-	if len(f) == 0 {
-		return agentSlashUsage, nil
-	}
-	switch f[0] {
-	case "help":
-		return agentSlashUsage, nil
-	case "status":
-		id := ""
-		if len(f) > 1 {
-			id = f[1]
-		}
-		return agentStatusText(id)
-	case "list":
-		return agentStatusText("")
-	case "cancel":
-		if len(f) < 2 {
-			return "", errors.New("usage: /agent cancel <id>")
-		}
-		return cancelBackgroundRun(f[1])
-	case "docs":
-		req, err := backgroundRequest(f[1:], "docs-writer", "", 0)
-		if err != nil {
-			return "", err
-		}
-		return startBackgroundRun(req, true)
-	case "coverage":
-		if len(f) < 2 {
-			return "", errors.New("usage: /agent coverage <percent> [repos…]")
-		}
-		goal, err := strconv.ParseFloat(strings.TrimSuffix(f[1], "%"), 64)
-		if err != nil || goal <= 0 || goal > 100 {
-			return "", fmt.Errorf("coverage %q must be a percent between 1 and 100", f[1])
-		}
-		req, err := backgroundRequest(f[2:], "test-writer", "", goal)
-		if err != nil {
-			return "", err
-		}
-		return startBackgroundRun(req, true)
-	}
-	req, err := backgroundRequest(nil, "", strings.TrimSpace(args), 0)
-	if err != nil {
-		return "", err
-	}
-	return startBackgroundRun(req, true)
-}
-
-// runRemote is `bai --remote "<prompt>"`: the prompt runs as a background
-// run on this folder's repo instead of a local session, like Claude Code's
-// remote sessions. The machine can sleep; a pull request comes back.
-func runRemote(cmd *cobra.Command, args []string) error {
-	prompt := strings.TrimSpace(strings.Join(args, " "))
-	if prompt == "" {
-		return fmt.Errorf("--remote needs a prompt: %s --remote \"<what to do>\"", app.Current().Name)
-	}
-	req, err := backgroundRequest(nil, "", prompt, 0)
-	if err != nil {
-		return err
-	}
-	req.Model = rootModel
-	out, err := startBackgroundRun(req, false)
-	if err != nil {
-		return err
-	}
-	cmd.SilenceUsage = true
-	fmt.Fprintln(cmd.OutOrStdout(), out)
-	return nil
 }

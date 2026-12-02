@@ -89,16 +89,11 @@ func TestBackgroundRequestDefaults(t *testing.T) {
 	}
 }
 
-func TestAgentSlashWithoutNetwork(t *testing.T) {
-	for _, in := range []string{"", "help"} {
-		if out, err := runAgentSlash(in); err != nil || !strings.Contains(out, "/agent coverage 90") {
-			t.Errorf("/agent %q = %q, %v", in, out, err)
-		}
-	}
-	for _, in := range []string{"coverage", "coverage abc", "coverage 120", "cancel"} {
-		if _, err := runAgentSlash(in); err == nil {
-			t.Errorf("/agent %q should fail", in)
-		}
+func TestAgentSlashIsPlainWords(t *testing.T) {
+	c := agentSlashCommand()
+	if c.Name != "/agent" || c.Run != nil || !strings.Contains(c.Prompt, "$ARGUMENTS") ||
+		!strings.Contains(c.Prompt, "background_agent_run") && !strings.Contains(c.Prompt, "background_agent_*") {
+		t.Errorf("/agent = %+v; want a prompt for the model with the background tools", c)
 	}
 }
 
@@ -119,16 +114,5 @@ func TestAgentRunsPack(t *testing.T) {
 	}
 	if !strings.Contains(p.Instructions, "background_agent_run") {
 		t.Error("instructions should explain when to use the tool")
-	}
-}
-
-func TestRemoteNeedsAPrompt(t *testing.T) {
-	if err := runRemote(rootCmd, nil); err == nil || !strings.Contains(err.Error(), "--remote needs a prompt") {
-		t.Errorf("err = %v", err)
-	}
-	dir := t.TempDir()
-	t.Chdir(dir)
-	if err := runRemote(rootCmd, []string{"do it"}); err == nil || !strings.Contains(err.Error(), "not a GitHub repo") {
-		t.Errorf("outside a repo: err = %v", err)
 	}
 }

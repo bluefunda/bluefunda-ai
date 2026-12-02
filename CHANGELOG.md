@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.79.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.79.0...v1.79.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **agent:** background runs always ask; empty /agent starts nothing ([#452](https://github.com/bluefunda/bluefunda-ai/issues/452)) ([e4f84bf](https://github.com/bluefunda/bluefunda-ai/commit/e4f84bf48bef9d8ad2bb8609e6659af5ad1072f0))
+
 ## [1.79.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.78.0...v1.79.0) (2026-12-02)
 
 

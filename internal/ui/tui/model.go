@@ -108,6 +108,19 @@ type tickMsg time.Time
 // updateExecDoneMsg is sent when the bai update subprocess exits.
 type updateExecDoneMsg struct{ err error }
 
+// noticesMsg carries what NoticesFn returned.
+type noticesMsg []string
+
+// noticePoll is how often NoticesFn is asked for news.
+var noticePoll = 20 * time.Second
+
+func pollNoticesCmd(fn func() []string) tea.Cmd {
+	if fn == nil {
+		return nil
+	}
+	return tea.Tick(noticePoll, func(time.Time) tea.Msg { return noticesMsg(fn()) })
+}
+
 // slashRunDoneMsg carries the output of a Go-handler slash command (SlashCommand.Run).
 type slashRunDoneMsg struct {
 	name   string
@@ -153,6 +166,10 @@ type SessionConfig struct {
 	// returns its output; the session passes it to the model with the next
 	// message. nil = no shell mode (chat sessions).
 	ShellFn func(command string) (string, error)
+	// NoticesFn returns messages from outside the conversation, e.g.
+	// background agent runs that finished; polled every noticePoll off the
+	// UI goroutine. nil = none.
+	NoticesFn func() []string
 	// FilesFn lists the workspace's files and directories (directories end
 	// in "/") for the @ picker. nil = no picker.
 	FilesFn func() []string
@@ -411,6 +428,7 @@ func (m Model) Init() tea.Cmd {
 		tickCmd(),
 		tea.EnableBracketedPaste,
 		checkForUpdateCmd(m.cfg.Version, m.cfg.DisableUpdateCheck),
+		pollNoticesCmd(m.cfg.NoticesFn),
 	)
 }
 
@@ -485,6 +503,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case shellDoneMsg:
 		m.messages = append(m.messages, newSystemMessage(formatShellOutput(msg.output, msg.err)))
 		return m, nil
+
+	case noticesMsg:
+		for _, text := range msg {
+			m.messages = append(m.messages, newSystemMessage(text))
+		}
+		return m, pollNoticesCmd(m.cfg.NoticesFn)
 
 	case slashRunDoneMsg:
 		text := msg.output

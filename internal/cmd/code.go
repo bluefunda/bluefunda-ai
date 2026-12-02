@@ -382,6 +382,7 @@ func runAgenticSession(args []string) error {
 		}
 	}
 
+	registerAgentRunsPack()
 	var toolSchemas string
 	if !codeNoTools {
 		loadAgentTypes(os.Stderr)
@@ -744,9 +745,10 @@ func runAgenticSession(args []string) error {
 		// First wins on a name clash: the user's .bai/commands override
 		// the built-in commands.
 		CustomCommands: mergeSlashCommands(loadCustomSlashCommands("."), sessionSlashCommands, promptCommands(),
-			[]tui.SlashCommand{permissionsCommand(permSources, sessionAllow), agentsCommand(), todosCommand(), skillsCommand(), compactCmd},
+			[]tui.SlashCommand{permissionsCommand(permSources, sessionAllow), agentsCommand(), agentSlashCommand(), todosCommand(), skillsCommand(), compactCmd},
 			skillCommands(tools.Skills())),
-		RetryFn: retryFn,
+		RetryFn:   retryFn,
+		NoticesFn: sessionRuns.notices,
 		MCPListFn: func() ([]tui.MCPInfo, error) {
 			ctx, cancel := caigrpc.ContextWithTimeout()
 			defer cancel()

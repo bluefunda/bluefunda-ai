@@ -36,6 +36,7 @@ var (
 	agentMaxRounds int
 	agentWait      bool
 	agentLimit     int
+	agentDocs      bool
 )
 
 // agentPollEvery is how often --wait and --watch ask for progress.
@@ -51,14 +52,22 @@ app, and write access to each repo.`,
 }
 
 var agentRunCmd = &cobra.Command{
-	Use:   "run <prompt>",
+	Use:   "run [prompt]",
 	Short: "Start a background agent run on one or more repos",
-	Example: `  bai agent run --repo bluefunda/cai-gw --repo bluefunda/odata-mcp --agent docs-writer \
-    "Review README.md and AGENTS.md against the current code. Fix anything outdated or missing."
+	Long: `Start a background agent run: one pull request per repo.
 
-  bai agent run --repo bluefunda/odata-mcp --agent test-writer --coverage 90 \
-    "Add unit tests to raise coverage. Do not change non-test code."`,
-	Args: cobra.MinimumNArgs(1),
+Without --repo it runs on the repo of the current folder. --repo takes
+owner/name or a repo folder under the current folder. --docs and --coverage
+need no prompt: they use the docs-writer and test-writer standard tasks.`,
+	Example: `  cd ~/src/trm-worker
+  bai agent run --docs                     # README.md and AGENTS.md
+  bai agent run --coverage 90              # tests in rounds until 90%
+
+  cd ~/src                                 # a folder with several repos
+  bai agent run --docs --repo cai-gw --repo odata-mcp
+
+  bai agent run --repo bluefunda/cai-gw "Rename the env var FOO to BAR everywhere"`,
+	Args: cobra.ArbitraryArgs,
 	RunE: runAgentRun,
 }
 
@@ -85,7 +94,8 @@ var agentCancelCmd = &cobra.Command{
 
 func init() {
 	f := agentRunCmd.Flags()
-	f.StringArrayVar(&agentRepos, "repo", nil, "repo as owner/name (repeat for several)")
+	f.StringArrayVar(&agentRepos, "repo", nil, "owner/name or a repo folder here (repeat; default: this folder's repo)")
+	f.BoolVar(&agentDocs, "docs", false, "update README.md and AGENTS.md (docs-writer, standard task)")
 	f.StringVar(&agentType, "agent", "", "agent type: docs-writer, test-writer, or empty for the default agent")
 	f.StringVar(&agentModel, "model", "", "model alias")
 	f.StringVar(&agentBase, "base", "", "branch to start from and target (default main)")
@@ -98,7 +108,6 @@ func init() {
 	f.Float64Var(&agentCoverage, "coverage", 0, "Go test coverage goal in percent; the run goes in rounds until it is met")
 	f.IntVar(&agentMaxRounds, "max-rounds", 0, "most rounds per repo (default 3, or 8 with --coverage)")
 	f.BoolVar(&agentWait, "wait", false, "wait and show progress until the run ends")
-	_ = agentRunCmd.MarkFlagRequired("repo")
 
 	agentListCmd.Flags().IntVar(&agentLimit, "limit", 20, "most runs to show")
 	agentStatusCmd.Flags().BoolVarP(&agentWait, "watch", "w", false, "keep showing progress until the run ends")
@@ -111,10 +120,16 @@ func init() {
 }
 
 func runAgentRun(cmd *cobra.Command, args []string) error {
-	for _, r := range agentRepos {
-		if owner, name, ok := strings.Cut(r, "/"); !ok || owner == "" || name == "" {
-			return fmt.Errorf("--repo %q: use owner/name, e.g. bluefunda/%s", r, r)
+	agent := agentType
+	if agentDocs {
+		if agent != "" && agent != "docs-writer" {
+			return fmt.Errorf("--docs uses the docs-writer agent, not %s", agent)
 		}
+		agent = "docs-writer"
+	}
+	start, err := backgroundRequest(agentRepos, agent, strings.Join(args, " "), agentCoverage)
+	if err != nil {
+		return err
 	}
 	conn, cfg, err := bffConn()
 	if err != nil {
@@ -124,12 +139,9 @@ func runAgentRun(cmd *cobra.Command, args []string) error {
 
 	ctx, cancel := caigrpc.ContextWithTimeout()
 	defer cancel()
-	resp, err := conn.Client.StartAgentRun(ctx, &pb.StartAgentRunRequest{
-		Repos: agentRepos, Prompt: strings.Join(args, " "), AgentType: agentType, Model: agentModel,
-		Base: agentBase, Branch: agentBranch, Allowed: agentAllowed, Check: agentCheck,
-		Title: agentTitle, Body: agentBody, TimeoutMinutes: int32(agentTimeout),
-		CoverageGoal: agentCoverage, MaxRounds: int32(agentMaxRounds),
-	})
+	start.Model, start.Base, start.Branch, start.Allowed, start.Check = agentModel, agentBase, agentBranch, agentAllowed, agentCheck
+	start.Title, start.Body, start.TimeoutMinutes, start.MaxRounds = agentTitle, agentBody, int32(agentTimeout), int32(agentMaxRounds)
+	resp, err := conn.Client.StartAgentRun(ctx, start)
 	if err != nil {
 		return agentRPCError("start the run", err)
 	}
@@ -139,7 +151,7 @@ func runAgentRun(cmd *cobra.Command, args []string) error {
 		p.ProtoJSON(resp)
 		return nil
 	}
-	p.Success(fmt.Sprintf("Started %s on %d repo(s), branch %s", resp.GetId(), len(agentRepos), resp.GetBranch()))
+	p.Success(fmt.Sprintf("Started %s on %s, branch %s", resp.GetId(), strings.Join(start.GetRepos(), ", "), resp.GetBranch()))
 	if !agentWait {
 		p.Info("It runs on the server; you can close this machine. Follow it with: bai agent status " + resp.GetId())
 		return nil

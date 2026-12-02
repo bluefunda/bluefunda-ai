@@ -44,6 +44,41 @@ bai -c                                # resume your most recent session
 
 Inside a session, type `/` for slash commands — `/model` to switch models, `/clear` to reset, `/help` for the rest. `Enter` sends, `Ctrl+C` interrupts the current turn (or quits when idle), `Ctrl+D` quits.
 
+### Long tasks in the background: `/agent`
+
+For work that takes long or should go on without you — raising test coverage,
+refreshing docs across repos, the same change in many repos — type `/agent`
+in a session followed by what you want, in plain words. bai works out the
+repos and the kind of job, says what it will start, **asks you to approve**,
+and runs it on BlueFunda's servers: you can close the laptop. Each repo gets
+a branch and a **pull request** to review and merge; bai shows a notice when
+the run ends.
+
+```text
+cd ~/src/my-service && bai
+> /agent raise unit-test coverage to 90%
+> /agent refresh README.md and AGENTS.md
+> /agent status
+
+cd ~/src && bai                      # a folder with several repos
+> /agent update README and AGENTS.md in api, web and worker
+```
+
+Typing without `/agent` keeps working locally, on your machine. One-time
+setup: connect your GitHub account with `bai github connect` (or in the CAI
+app); runs act as you, on repos you can push to.
+
+From the shell (e.g. in scripts):
+
+```bash
+bai agent run --docs                  # README/AGENTS.md for this folder's repo
+bai agent run --coverage 90           # tests in rounds until 90% coverage
+bai agent run --docs --repo api --repo web   # several repos (folders or owner/name)
+bai agent list                        # your runs
+bai agent status <id> --watch         # progress per repo, then the PR link
+bai agent cancel <id>
+```
+
 **Scrolling and copying:** scroll the conversation with the mouse wheel, `PgUp`/`PgDn`, or arrow keys. To copy text, hold **Shift** while clicking and dragging — this hands selection back to the terminal when mouse-scroll mode is active.
 
 Scaffold project-level config and conventions once:

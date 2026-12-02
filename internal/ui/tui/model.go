@@ -1286,6 +1286,9 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 		cmdName := strings.Fields(input)[0] // e.g. "/review"
 		cmdArgs := strings.TrimSpace(strings.TrimPrefix(input, cmdName))
 		for _, c := range m.cfg.CustomCommands {
+			if c.Name == cmdName && c.Run != nil && c.Prompt != "" && cmdArgs != "" {
+				c.Run = nil // text follows: send the prompt (below)
+			}
 			if c.Name == cmdName && c.Run != nil && c.Instant {
 				out, err := c.Run(cmdArgs)
 				if err != nil {

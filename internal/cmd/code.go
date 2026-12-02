@@ -2021,6 +2021,11 @@ func executeTools(
 	// Check whether all tools can run without interactive approval.
 	// Denied tools return immediately (no dialog); allow-matched tools skip the prompt.
 	unprompted := func(calls []ui.ToolCallEvent) bool {
+		for _, tc := range calls {
+			if tools.AlwaysAsk(tc.Name) {
+				return false
+			}
+		}
 		if autoApply {
 			return true
 		}
@@ -2174,6 +2179,10 @@ func executeWithApprovalTUI(
 			needsApproval = false
 			autoApproved = true
 		}
+	}
+	if tools.AlwaysAsk(tc.Name) {
+		needsApproval = true
+		effectiveAutoApply = false // ask even with --auto or an allow rule
 	}
 	sessionApproved := sessionAllow.contains(tc.Name, argsJSON)
 	approved := !needsApproval || effectiveAutoApply || sessionApproved

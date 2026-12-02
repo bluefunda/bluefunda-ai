@@ -405,6 +405,13 @@ func NeedsApproval(toolName string) bool {
 	return false
 }
 
+// AlwaysAsk reports whether a tool must be approved every time, even with
+// auto-apply on (PackTool.AlwaysAsk).
+func AlwaysAsk(toolName string) bool {
+	t, ok := lookupPackTool(toolName)
+	return ok && t.AlwaysAsk
+}
+
 // IsReadOnlyTool reports whether a tool only reads/inspects state, never
 // mutates it — the baseline tool set permitted while plan mode is active.
 func IsReadOnlyTool(toolName string) bool {

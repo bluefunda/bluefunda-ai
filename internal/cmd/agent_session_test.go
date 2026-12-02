@@ -121,3 +121,14 @@ func TestAgentRunsPack(t *testing.T) {
 		t.Error("instructions should explain when to use the tool")
 	}
 }
+
+func TestRemoteNeedsAPrompt(t *testing.T) {
+	if err := runRemote(rootCmd, nil); err == nil || !strings.Contains(err.Error(), "--remote needs a prompt") {
+		t.Errorf("err = %v", err)
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := runRemote(rootCmd, []string{"do it"}); err == nil || !strings.Contains(err.Error(), "not a GitHub repo") {
+		t.Errorf("outside a repo: err = %v", err)
+	}
+}

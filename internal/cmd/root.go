@@ -43,6 +43,7 @@ var (
 	rootWorktree         bool
 	rootNoColor          bool
 	rootPlan             bool
+	rootRemote           bool
 	rootAllowedTools     []string
 	rootDisallowedTools  []string
 	rootTools            []string
@@ -75,6 +76,9 @@ var rootCmd = &cobra.Command{
 }
 
 func runDefault(cmd *cobra.Command, args []string) error {
+	if rootRemote {
+		return runRemote(cmd, args)
+	}
 	cfg := loadConfig()
 	// BAI_TOKEN_COMMAND signs a headless run in without `bai login`
 	// (bai-runner); bffConn uses it.
@@ -161,6 +165,7 @@ func init() {
 	rootCmd.Flags().BoolVar(&rootNoTools, "no-tools", false, "Disable local tools (pure chat mode)")
 	rootCmd.Flags().BoolVarP(&rootWorktree, "worktree", "w", false, "Run agent in an isolated git worktree; prompt to apply/discard on exit")
 	rootCmd.Flags().BoolVar(&rootPlan, "plan", false, "Start in plan mode: restrict to read-only tools until /plan allows changes")
+	rootCmd.Flags().BoolVar(&rootRemote, "remote", false, "Run the prompt on the server in the background (this folder's repo); a pull request comes back")
 	registerPermissionFlags(rootCmd.Flags(), &rootAllowedTools, &rootDisallowedTools)
 	registerToolsFlag(rootCmd.Flags(), &rootTools)
 	registerHeadlessFlags(rootCmd.Flags(), &rootInputFormat, &rootJSONSchema)

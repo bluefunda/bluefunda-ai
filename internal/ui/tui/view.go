@@ -164,7 +164,7 @@ func (m *Model) renderMessageAt(idx, width int) string {
 		// longest, so one over-wide line would make every line wrap. Every
 		// line is indented, so multi-line notices (/status) line up.
 		body := ansi.Wordwrap(msg.Content, max(width-2, 20), "")
-		return indentLines(th.SystemMsg.Render(body), "  ")
+		return linkURLs(indentLines(th.SystemMsg.Render(body), "  "))
 
 	case RoleUser:
 		label := th.UserLabel.Render("You")

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.79.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.78.0...v1.79.0) (2026-12-02)
+
+
+### Features
+
+* **agent:** background runs from inside a bai session ([#450](https://github.com/bluefunda/bluefunda-ai/issues/450)) ([c69b6e4](https://github.com/bluefunda/bluefunda-ai/commit/c69b6e4d0cbf75b06ce8cc0fa9ff6f3ce50385c7))
+
 ## [1.78.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.77.0...v1.78.0) (2026-12-01)
 
 

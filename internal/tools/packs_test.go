@@ -105,3 +105,17 @@ func TestRegisterPack_Rejects(t *testing.T) {
 		})
 	}
 }
+
+func TestAlwaysAskPackTool(t *testing.T) {
+	unregister, err := RegisterPack(Pack{Name: "always-ask-test", Tools: []PackTool{
+		{Name: "ask_me", AlwaysAsk: true, Handler: func(context.Context, string) (string, error) { return "", nil }},
+		{Name: "dont_ask", ReadOnly: true, Handler: func(context.Context, string) (string, error) { return "", nil }},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unregister()
+	if !AlwaysAsk("ask_me") || AlwaysAsk("dont_ask") || AlwaysAsk("write_file") {
+		t.Error("AlwaysAsk should be true only for pack tools that set it")
+	}
+}

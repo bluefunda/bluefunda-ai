@@ -238,6 +238,7 @@ func agentRunsPack() tools.Pack {
 "coverage_goal":{"type":"number","description":"Go test coverage goal in percent; the run goes in rounds until met"},
 "model":{"type":"string","description":"model alias; empty = default"}}}`),
 				PrimaryArg: "repos",
+				AlwaysAsk:  true,
 				Handler: func(_ context.Context, argsJSON string) (string, error) {
 					var a backgroundRunArgs
 					if err := json.Unmarshal([]byte(argsJSON), &a); err != nil {
@@ -269,6 +270,7 @@ func agentRunsPack() tools.Pack {
 				Description: "Cancel a background agent run by id.",
 				Parameters:  json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}`),
 				PrimaryArg:  "id",
+				AlwaysAsk:   true,
 				Handler: func(_ context.Context, argsJSON string) (string, error) {
 					var a struct {
 						ID string `json:"id"`
@@ -381,7 +383,7 @@ Do this on BlueFunda's servers with the background_agent_* tools, not locally.
 - README/AGENTS.md → agent docs-writer; tests or coverage → agent test-writer
   with coverage_goal; anything else → no agent, pass the request as the prompt.
 - Status, list or cancel → background_agent_status / background_agent_cancel.
-- Nothing asked (empty request) → show the user's recent runs.
+- Never invent a task: start only what the request asks for.
 Before starting, say in one line what will run on which repos.`
 
 // agentSlashCommand is /agent: background runs in plain words.
@@ -390,5 +392,19 @@ func agentSlashCommand() tui.SlashCommand {
 		Name:        "/agent",
 		Description: "Run in the background on the server, one PR per repo: /agent update the docs in all repos here",
 		Prompt:      agentSlashPrompt,
+		// Without a request: show the runs and how to ask, start nothing.
+		Run: func(string) (string, error) {
+			runs, err := agentStatusText("")
+			if err != nil {
+				return agentSlashHelp, err
+			}
+			return runs + "\n" + agentSlashHelp, nil
+		},
 	}
 }
+
+const agentSlashHelp = `Ask in plain words, e.g.:
+  /agent refresh README.md and AGENTS.md
+  /agent raise unit-test coverage to 90%
+  /agent update the docs in cai-gw and trm-bff   (from a folder of repos)
+  /agent status · /agent cancel <id>`

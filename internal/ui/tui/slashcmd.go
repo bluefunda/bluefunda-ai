@@ -15,7 +15,9 @@ type SlashCommand struct {
 	Prompt string
 	// Run is set for commands a product registers in Go (e.g. abaper's
 	// /system). It runs off the UI goroutine with the text typed after the
-	// command; the returned text is shown as a system message.
+	// command; the returned text is shown as a system message. A command
+	// with both Prompt and Run sends Prompt when text follows the command
+	// and runs Run when nothing does.
 	Run func(args string) (string, error)
 	// Instant runs Run on the UI goroutine and shows only its output: for
 	// quick local commands (no network) that read UI-owned state.

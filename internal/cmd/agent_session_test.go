@@ -91,7 +91,7 @@ func TestBackgroundRequestDefaults(t *testing.T) {
 
 func TestAgentSlashIsPlainWords(t *testing.T) {
 	c := agentSlashCommand()
-	if c.Name != "/agent" || c.Run != nil || !strings.Contains(c.Prompt, "$ARGUMENTS") ||
+	if c.Name != "/agent" || !strings.Contains(c.Prompt, "$ARGUMENTS") ||
 		!strings.Contains(c.Prompt, "background_agent_run") && !strings.Contains(c.Prompt, "background_agent_*") {
 		t.Errorf("/agent = %+v; want a prompt for the model with the background tools", c)
 	}
@@ -114,5 +114,19 @@ func TestAgentRunsPack(t *testing.T) {
 	}
 	if !strings.Contains(p.Instructions, "background_agent_run") {
 		t.Error("instructions should explain when to use the tool")
+	}
+}
+
+func TestBackgroundRunAlwaysAsks(t *testing.T) {
+	p := agentRunsPack()
+	for _, tool := range p.Tools {
+		want := tool.Name == "background_agent_run" || tool.Name == "background_agent_cancel"
+		if tool.AlwaysAsk != want {
+			t.Errorf("%s AlwaysAsk = %v, want %v", tool.Name, tool.AlwaysAsk, want)
+		}
+	}
+	c := agentSlashCommand()
+	if c.Run == nil || c.Prompt == "" {
+		t.Error("/agent needs a prompt (with text) and a handler (without)")
 	}
 }

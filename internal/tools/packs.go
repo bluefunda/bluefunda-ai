@@ -30,6 +30,10 @@ type PackTool struct {
 	Parameters json.RawMessage
 	// ReadOnly tools never prompt for approval and stay available in plan mode.
 	ReadOnly bool
+	// AlwaysAsk tools prompt even with --auto or auto-apply on: their effect
+	// reaches past this machine (e.g. a background run that pushes and opens
+	// pull requests).
+	AlwaysAsk bool
 	// PrimaryArg names the argument matched by permission globs
 	// ("adt_deploy:Z*") and shown in approval prompts.
 	PrimaryArg string

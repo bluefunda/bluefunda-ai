@@ -67,3 +67,15 @@ func TestJoinRepos(t *testing.T) {
 		t.Errorf("joinRepos = %q", got)
 	}
 }
+
+func TestRootError(t *testing.T) {
+	in := "child workflow execution error (type: AgentRunWorkflow, workflowID: agent-run-trm-x, runID: 01a2, initiatedEventID: 5, startedEventID: 6): " +
+		"activity error (type: Authorize, scheduledEventID: 5, startedEventID: 6, identity: 1@73ca7cf1bd7d@): " +
+		"the GitHub App is not installed on bluefunda/trm-worker (type: repo_not_installed, retryable: false): GET https://api.github.com/x: 404 Not Found [] (type: ErrorResponse, retryable: true)"
+	if got := rootError(in); got != "the GitHub App is not installed on bluefunda/trm-worker" {
+		t.Errorf("rootError = %q", got)
+	}
+	if got := rootError("plain reason"); got != "plain reason" {
+		t.Errorf("rootError(plain) = %q", got)
+	}
+}

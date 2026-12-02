@@ -34,6 +34,7 @@ case "$FAKE_ACTION" in
   maxturns) echo '{"type":"text","text":"Let me write it."}'; echo '{"type":"result","stop_reason":"max_turns"}'; exit 0 ;;
   scratch) echo "x" > c.out; echo "updated" >> README.md; echo '{"type":"text","text":"Updated README.md"}' ;;
   scratchonly) echo "x" > c.out; echo '{"type":"text","text":"Nothing to add"}' ;;
+  quiet)   ;;
   halfdone) echo "half" >> README.md; echo '{"type":"tool_use","name":"edit_file"}'; echo '{"type":"text","text":"Half the docs. ⚠  Paused after 25 steps (max-turns limit). Rerun with --max-turns N."}'; echo '{"type":"result","stop_reason":"max_turns"}'; exit 0 ;;
   chatty)  echo '{"type":"text","text":"Let me fix the README."}'; echo "updated" >> README.md; echo '{"type":"tool_use","name":"edit_file"}'; echo '{"type":"text","text":"Updated README.md"}' ;;
 esac
@@ -406,5 +407,13 @@ func TestForRepo_PrivateGoModules(t *testing.T) {
 	r.forRepo(context.Background(), repo, in)
 	if _, err := os.Stat(envFile); err == nil {
 		t.Error("downloaded without a read token")
+	}
+}
+
+func TestRunAgent_SilentStopIsAnError(t *testing.T) {
+	f := newFixture(t, "quiet")
+	_, err := f.r.RunAgent(context.Background(), docsInput())
+	if errType(err) != ErrAgentFailed || !strings.Contains(err.Error(), "without changing anything") {
+		t.Fatalf("err = %v, want %s for no changes and no reply", err, ErrAgentFailed)
 	}
 }

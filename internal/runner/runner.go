@@ -115,6 +115,12 @@ func (r *Runner) RunAgent(ctx context.Context, in Input) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	if len(changed) == 0 && strings.TrimSpace(summary) == "" && !outOfTurns {
+		// No changes and no reply: the agent stopped without finishing
+		// (seen with weak models), which is not "nothing to change".
+		return Result{}, temporal.NewNonRetryableApplicationError(
+			"the agent stopped without changing anything or saying why; try a stronger model", ErrAgentFailed, nil)
+	}
 	if len(changed) == 0 {
 		return res, nil
 	}

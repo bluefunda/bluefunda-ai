@@ -302,7 +302,7 @@ func agentRepoLine(r *pb.AgentRepoRun) string {
 	case r.GetUrl() != "":
 		parts = append(parts, r.GetUrl())
 	case r.GetError() != "":
-		parts = append(parts, "error: "+clipLine(r.GetError(), 160))
+		parts = append(parts, "error: "+clipLine(rootError(r.GetError()), 200))
 	case r.GetSummary() != "":
 		parts = append(parts, clipLine(r.GetSummary(), 120))
 	}
@@ -333,6 +333,25 @@ func agentRPCError(op string, err error) error {
 		return errors.New(st.Message())
 	}
 	return fmt.Errorf("%s: %s", op, st.Message())
+}
+
+// rootError drops Temporal's wrappers from a run error ("child workflow
+// execution error (…): activity error (…): <reason> (type: …)") and keeps
+// the reason.
+func rootError(s string) string {
+	for _, wrapper := range []string{"child workflow execution error", "activity error"} {
+		for strings.HasPrefix(s, wrapper) {
+			_, rest, ok := strings.Cut(s, "): ")
+			if !ok {
+				return s
+			}
+			s = rest
+		}
+	}
+	if i := strings.Index(s, " (type: "); i > 0 {
+		s = s[:i]
+	}
+	return s
 }
 
 func joinRepos(repos []string) string {

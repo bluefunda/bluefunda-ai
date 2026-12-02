@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -128,5 +129,31 @@ func TestBackgroundRunAlwaysAsks(t *testing.T) {
 	c := agentSlashCommand()
 	if c.Run == nil || c.Prompt == "" {
 		t.Error("/agent needs a prompt (with text) and a handler (without)")
+	}
+}
+
+func TestBackgroundRunOnlyFromAgent(t *testing.T) {
+	var run func(context.Context, string) (string, error)
+	for _, tool := range agentRunsPack().Tools {
+		if tool.Name == "background_agent_run" {
+			run = tool.Handler
+		}
+	}
+	allowBackgroundRuns(isAgentRequest("update the readme and agents md file in this repo"))
+	if _, err := run(context.Background(), `{"agent":"docs-writer"}`); err == nil || !strings.Contains(err.Error(), "/agent") {
+		t.Fatalf("a normal request must not start a run: err = %v", err)
+	}
+	if !isAgentRequest(strings.Replace(agentSlashPrompt, "$ARGUMENTS", "refresh the docs", 1)) {
+		t.Error("an /agent request should allow background runs")
+	}
+	allowBackgroundRuns(false)
+}
+
+func TestResolveReposCurrentFolderByName(t *testing.T) {
+	parent := t.TempDir()
+	gitRepo(t, parent, "cai-ios", "https://github.com/bluefunda/cai-ios.git")
+	t.Chdir(filepath.Join(parent, "cai-ios"))
+	if got, err := resolveRepos([]string{"cai-ios"}); err != nil || len(got) != 1 || got[0] != "bluefunda/cai-ios" {
+		t.Errorf("current folder by name = %v, %v", got, err)
 	}
 }

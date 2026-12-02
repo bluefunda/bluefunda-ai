@@ -638,6 +638,9 @@ func runAgenticSession(args []string) error {
 	)
 
 	submitFn := func(cid, mdl, input string, isNew bool) <-chan tui.StreamEvent {
+		// Background runs start only from /agent, never on the model's own
+		// judgment during a normal request.
+		allowBackgroundRuns(isAgentRequest(input))
 		if conn.TS.NearExpiry(2 * time.Minute) {
 			if err := conn.TS.EnsureValidToken(); err != nil {
 				if authErr := reAuthenticate(cfg, p); authErr != nil {

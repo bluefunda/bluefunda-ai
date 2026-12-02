@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	pb "github.com/bluefunda/bluefunda-ai/api/proto/bff"
 	"github.com/bluefunda/bluefunda-ai/internal/app"
@@ -34,15 +35,14 @@ const (
 // agentRunsInstructions tells the model when to send work to the server.
 const agentRunsInstructions = `## Background agent runs
 
-You can run work on BlueFunda's servers instead of this machine with
-background_agent_run: the server clones each repo, does the task, and opens one
-pull request per repo for the user to review. It keeps running after this
-session ends.
+background_agent_run runs work on BlueFunda's servers instead of this machine:
+the server clones each repo, does the task, and opens one pull request per repo.
 
-Use it when the user asks for something long or unattended: raising test
-coverage to a target, refreshing docs across repos, the same change in several
-repos, or when they say "in the background" / "on the server". Do quick,
-interactive work (explain, fix this function, small edits) here, as usual.
+Use it ONLY for a message that starts with "` + agentRequestPrefix + `" (the
+user typed /agent). For every other request, do the work here, locally, with
+your normal tools, even for docs or tests; if the work is long, you may mention
+in one line that /agent can run it in the background, but do not start a run.
+background_agent_status may be used any time the user asks about their runs.
 
 - repos: leave empty for the repo of the current folder. In a folder that
   holds several repos, list its sub-folders and pass their names (e.g.
@@ -172,6 +172,13 @@ func resolveRepos(names []string) ([]string, error) {
 		if n == "" {
 			continue
 		}
+		if cwd, err := os.Getwd(); err == nil && n == filepath.Base(cwd) {
+			if repo, err := repoOfDir("."); err == nil {
+				// The current folder named by its name (the model does this).
+				out = append(out, repo)
+				continue
+			}
+		}
 		if st, err := os.Stat(n); err == nil && st.IsDir() {
 			repo, err := repoOfDir(n)
 			if err != nil {
@@ -240,6 +247,9 @@ func agentRunsPack() tools.Pack {
 				PrimaryArg: "repos",
 				AlwaysAsk:  true,
 				Handler: func(_ context.Context, argsJSON string) (string, error) {
+					if !backgroundAllowed.Load() {
+						return "", errors.New("background runs start only when the user types /agent; do this task here, locally, with your normal tools")
+					}
 					var a backgroundRunArgs
 					if err := json.Unmarshal([]byte(argsJSON), &a); err != nil {
 						return "", fmt.Errorf("arguments: %w", err)
@@ -370,11 +380,25 @@ func registerAgentRunsPack() {
 
 // ── /agent ───────────────────────────────────────────────────────────────────
 
+// agentRequestPrefix starts every /agent request; it is how the session
+// knows a background run was asked for.
+const agentRequestPrefix = "Background agent run request:"
+
+// backgroundAllowed is set per message: true only while the model answers
+// an /agent request.
+var backgroundAllowed atomic.Bool
+
+func allowBackgroundRuns(ok bool) { backgroundAllowed.Store(ok) }
+
+func isAgentRequest(input string) bool {
+	return strings.HasPrefix(strings.TrimSpace(input), agentRequestPrefix)
+}
+
 // agentSlashPrompt turns `/agent <anything>` into a request the model
 // carries out with the background run tools: the user says what they want
 // in plain words, the model works out repos, agent type and goal, and the
 // approval prompt confirms before anything starts.
-const agentSlashPrompt = `Background agent run request: $ARGUMENTS
+const agentSlashPrompt = agentRequestPrefix + ` $ARGUMENTS
 
 Do this on BlueFunda's servers with the background_agent_* tools, not locally.
 - Work out the repos: none named → this folder's repo; "all repos here" or

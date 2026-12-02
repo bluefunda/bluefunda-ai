@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.79.2](https://github.com/bluefunda/bluefunda-ai/compare/v1.79.1...v1.79.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **agent:** clickable notice links, real errors, fail silent stops ([#454](https://github.com/bluefunda/bluefunda-ai/issues/454)) ([332c7fb](https://github.com/bluefunda/bluefunda-ai/commit/332c7fbb13c39c8659374e87cd53f7618d980f52))
+
 ## [1.79.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.79.0...v1.79.1) (2026-12-02)
 
 

@@ -101,7 +101,7 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 
 	// 5. Default model
 	if model := cfg.EffectiveModel(); model == "" || model == "openai" {
-		checks = append(checks, checkResult{"Model default", "warn", `not configured — run: bai config set model=claude-sonnet`})
+		checks = append(checks, checkResult{"Model default", "warn", `not configured — run: bai config set model=groq`})
 		warnings++
 	} else {
 		checks = append(checks, checkResult{"Model default", "ok", model})

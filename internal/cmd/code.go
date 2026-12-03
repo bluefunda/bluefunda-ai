@@ -323,7 +323,7 @@ func runAgenticSession(args []string) error {
 	if model == "" {
 		model = cfg.EffectiveModel()
 	}
-	model = resolveModelAlias(model)
+	model = codeSessionModel(resolveModelAlias(model))
 
 	initialPrompt := strings.Join(args, " ")
 
@@ -559,7 +559,7 @@ func runAgenticSession(args []string) error {
 	}
 
 	// --- History: context + memory + optional resume (#82, #144, #273) ---
-	history := buildContextHistory(".")
+	history := append([]codeMessage{workspaceOverview(".")}, buildContextHistory(".")...)
 	if ctx := hookRunner.SessionStart(model, Version); ctx != "" {
 		history = append(history, codeMessage{Role: "system", Content: ctx})
 	}
@@ -1273,6 +1273,27 @@ func agenticLoopTUI(
 	}
 
 	rateLimitRetries := 0
+	emptyRetries := 0 // retries after an empty or unreadable model turn
+	// retryModelTurn decides whether to redo a turn the model failed
+	// (no answer, or output its provider could not parse): once on the same
+	// model, then once on the fallback model. It reports the retry.
+	retryModelTurn := func(why string) bool {
+		if emptyRetries >= 2 {
+			return false
+		}
+		emptyRetries++
+		if emptyRetries == 2 {
+			fb := fallbackModel(model)
+			if fb == "" {
+				return false
+			}
+			ch <- tui.StreamEvent{Kind: "chunk", Chunk: fmt.Sprintf("\n↻ %s twice; continuing with %s\n", why, fb)}
+			model = fb
+			return true
+		}
+		ch <- tui.StreamEvent{Kind: "chunk", Chunk: fmt.Sprintf("\n↻ %s; retrying\n", why)}
+		return true
+	}
 	contextRetries := 0          // drop-and-retry count for context-window errors
 	var lastPromptTokens int32   // prompt token count from the most recent iteration
 	var estimatedCostUSD float64 // cumulative estimated cost for this session turn
@@ -1358,6 +1379,10 @@ func agenticLoopTUI(
 		if usage.PromptTokens > 0 {
 			lastPromptTokens = usage.PromptTokens
 		}
+		if err != nil && isModelOutputError(err) && retryModelTurn("the model's output could not be read") {
+			iteration--
+			continue
+		}
 		if err != nil {
 			// Rate limit backoff on stream errors too (#83)
 			if st, ok := status.FromError(err); ok && st.Code() == codes.ResourceExhausted {
@@ -1419,6 +1444,14 @@ func agenticLoopTUI(
 			}
 		}
 
+		// The router's empty-reply stand-in: the model gave nothing usable
+		// (seen with gpt-oss on Groq mid tool loop). Retry the turn, then on
+		// a fallback model, instead of ending the task there.
+		if len(toolCalls) == 0 && isEmptyModelReply(text) && retryModelTurn("the model gave no answer") {
+			iteration--
+			continue
+		}
+
 		// Keep the assistant's text in history: without it, the next request
 		// shows earlier questions as unanswered and the model goes back to them (#390).
 		if len(toolCalls) == 0 {
@@ -1436,6 +1469,8 @@ func agenticLoopTUI(
 			}
 			return history, nil
 		}
+
+		emptyRetries = 0 // a good turn: later failures get their own retries
 
 		// Build assistant tool-call turn in history
 		assistantMsg := codeMessage{Role: "assistant", Content: text}
@@ -2279,7 +2314,7 @@ func reportNotRun(ch chan<- tui.StreamEvent, tc ui.ToolCallEvent, why string) {
 // model is prefixed with "cli/" so cai-llm-router can decode them. This works around
 // the load balancer stripping proto fields 8+ (local_tools, code_messages) in transit.
 func buildCodeRequest(chatID, model, toolSchemas string, history []codeMessage, isNewChat bool) *pb.ChatRequest {
-	payload := cliCodePayload{V: cliPayloadVersion, History: history, Tools: toolSchemas, Timezone: localTimezoneName()}
+	payload := cliCodePayload{V: cliPayloadVersion, History: trimOldToolResults(history), Tools: toolSchemas, Timezone: localTimezoneName()}
 	payloadJSON, _ := json.Marshal(payload)
 	return &pb.ChatRequest{
 		ChatId:    chatID,
@@ -2287,4 +2322,114 @@ func buildCodeRequest(chatID, model, toolSchemas string, history []codeMessage, 
 		IsNewChat: isNewChat,
 		Prompt:    string(payloadJSON),
 	}
+}
+
+// routerEmptyReply starts cai-llm-router's stand-in text for a turn where
+// the model returned nothing usable (emptyResponseFallback there).
+const routerEmptyReply = "I wasn't able to put together an answer for that."
+
+func isEmptyModelReply(text string) bool {
+	return strings.HasPrefix(strings.TrimSpace(text), routerEmptyReply)
+}
+
+// fallbackModel is the model to continue with after the current one gave no
+// answer twice: BAI_FALLBACK_MODEL, default anthropic; "" when the current
+// model already is the fallback.
+func fallbackModel(current string) string {
+	fb := app.Getenv("FALLBACK_MODEL")
+	if fb == "" {
+		fb = "anthropic"
+	}
+	if strings.EqualFold(fb, current) || fb == "off" {
+		return ""
+	}
+	return fb
+}
+
+func orDefault(model string) string {
+	if model == "" {
+		return "the default model"
+	}
+	return model
+}
+
+// isModelOutputError reports a provider failing to parse the model's own
+// output (Groq: "Parsing failed. The model generated output that could not
+// be parsed", "tool_use_failed"): usually fine on a retry.
+func isModelOutputError(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "could not be parsed") || strings.Contains(msg, "Parsing failed") ||
+		strings.Contains(msg, "tool_use_failed") || strings.Contains(msg, "Failed to call a function")
+}
+
+// codeDefaultModel is what a code session uses when no model is picked (or
+// "auto"). The router's auto routing sends bai's large prompts to Claude
+// Sonnet; GPT-OSS on Groq did the same README/AGENTS.md task in about 1 minute
+// for about $0.01, against 15 minutes and about $4 on Sonnet. Pick Sonnet with
+// -m anthropic for hard multi-file changes.
+const codeDefaultModel = "groq"
+
+func codeSessionModel(resolved string) string {
+	if resolved == "" {
+		return codeDefaultModel
+	}
+	return resolved
+}
+
+// Old tool results are re-sent on every step, so a file read at step 2 is
+// paid for again at steps 3…N. Older results longer than oldToolResultMax are
+// cut to their start with a note, and the model reads again what it still
+// needs; at least keepToolResults of the newest go out whole.
+//
+// The cut moves forward only in blocks of trimToolResultsStep results. A
+// trimmed message never changes again and the ones before it stay as they
+// were, so the start of the prompt is identical from one step to the next and
+// the provider's prompt cache keeps hitting. Trimming one more result on every
+// step (the earlier behaviour) changed the prompt near its start each time and
+// left the cache at almost zero.
+const (
+	keepToolResults     = 6
+	trimToolResultsStep = 8
+	oldToolResultMax    = 600
+)
+
+// trimOldToolResults returns history with older tool results shortened. The
+// session's own history (and saved transcript) keep the full text.
+func trimOldToolResults(history []codeMessage) []codeMessage {
+	total := 0
+	for _, m := range history {
+		if m.Role == "tool" {
+			total++
+		}
+	}
+	trim := 0
+	if total > keepToolResults {
+		trim = (total - keepToolResults) / trimToolResultsStep * trimToolResultsStep
+	}
+	if trim == 0 {
+		return history
+	}
+	var out []codeMessage
+	seen := 0
+	for i, m := range history {
+		if m.Role != "tool" {
+			continue
+		}
+		seen++
+		if seen > trim {
+			break
+		}
+		if len(m.Content) <= oldToolResultMax {
+			continue
+		}
+		if out == nil {
+			out = append([]codeMessage(nil), history...)
+		}
+		out[i].Content = m.Content[:oldToolResultMax] +
+			fmt.Sprintf("\n…[older tool output trimmed: %d more characters; run the tool again if you need it]", len(m.Content)-oldToolResultMax)
+	}
+	if out == nil {
+		return history
+	}
+	return out
 }

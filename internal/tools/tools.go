@@ -43,16 +43,17 @@ func builtinSchemas() []ToolSchema {
 		{
 			Type: "function",
 			Function: FunctionDef{
-				Name:        "read_file",
-				Description: "Read a local file. For large files use offset and limit to read a window of lines — lines are returned with line numbers. Omit offset/limit to read the full file.",
+				Name: "read_file",
+				Description: "Read local files. Pass paths to read several whole files in one call (preferred when you need more than one); " +
+					"or path, optionally with offset and limit, to read one file or a window of its lines — lines are returned with line numbers.",
 				Parameters: json.RawMessage(`{
 					"type": "object",
 					"properties": {
 						"path":   {"type": "string", "description": "Absolute or relative file path"},
+						"paths":  {"type": "array", "items": {"type": "string"}, "description": "Several files to read whole, in one call (up to 20)"},
 						"offset": {"type": "integer", "description": "First line to return (1-based). Default: 0 (start of file)."},
 						"limit":  {"type": "integer", "description": "Maximum number of lines to return. Default: 0 (all lines)."}
-					},
-					"required": ["path"]
+					}
 				}`),
 			},
 		},
@@ -194,16 +195,18 @@ func builtinSchemas() []ToolSchema {
 		{
 			Type: "function",
 			Function: FunctionDef{
-				Name:        "search_content",
-				Description: "Search file contents using a regular expression. Returns matching lines as 'filepath:linenum: content'. Prefers ripgrep when available. Use this before read_file to locate relevant sections in large files.",
+				Name: "search_content",
+				Description: "Search file contents using regular expressions. Returns matching lines as 'filepath:linenum: content'. " +
+					"Pass patterns to run several searches in one call (preferred when checking more than one thing). " +
+					"Use this before read_file to locate relevant sections in large files.",
 				Parameters: json.RawMessage(`{
 					"type": "object",
 					"properties": {
 						"pattern":   {"type": "string", "description": "Regular expression to search for"},
+						"patterns":  {"type": "array", "items": {"type": "string"}, "description": "Several regular expressions, searched in one call (up to 10)"},
 						"directory": {"type": "string", "description": "Directory to search in (default: current directory)"},
 						"glob":      {"type": "string", "description": "Optional glob to filter files, e.g. \"*.go\" or \"*.ts\""}
-					},
-					"required": ["pattern"]
+					}
 				}`),
 			},
 		},
@@ -337,7 +340,10 @@ func taskSchema() ToolSchema {
 		Function: FunctionDef{
 			Name: "task",
 			Description: "Spawn a headless bai subagent to handle a self-contained subtask and return its output. " +
-				"Use to fan out independent work in parallel or to delegate a well-scoped chunk of work. " +
+				"Use only to fan out several large, independent pieces of work in parallel, or a broad exploration whose details you do not need. " +
+				"Never for a task you can do yourself in a few steps (one repo, a few files, a docs update, one test file), " +
+				"and never for the repo you are working in: docs-writer and test-writer are for running over several OTHER repos at once. " +
+				"a subagent starts from scratch, re-reads what you already know, and is much slower. " +
 				"The child runs autonomously, limited to its agent type's tools, and its output is returned as the result. " +
 				"Budget controls are NOT forwarded to children to avoid double-counting.\n\nAgent types:" + list.String(),
 			Parameters: json.RawMessage(`{

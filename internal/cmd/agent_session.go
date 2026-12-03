@@ -49,9 +49,12 @@ interactive work (explain, fix this function, small edits) here, as usual.
   "trm-worker") or owner/name.
 - agent: "docs-writer" for README.md/AGENTS.md, "test-writer" with
   coverage_goal for tests; empty for anything else.
-- Starting a run asks the user for approval; tell them in one line what will
-  run where before you call it. Afterwards give the run ID; check it with
-  background_agent_status. Do not start the same run twice.`
+- Starting a run shows the user a Yes / No approval box, so never ask for
+  confirmation in your reply ("Shall I go ahead?"): say in one line what will
+  run where and call background_agent_run in the same turn; the box does the
+  asking. If they choose No, follow what they say instead. Afterwards give the
+  run ID; check it with background_agent_status. Do not start the same run
+  twice.`
 
 // agentTracker remembers the runs started in this session and reports when
 // they finish.

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -131,5 +132,24 @@ func TestExecute_Task_RejectsWorkingDirectoryOutsideRoot(t *testing.T) {
 	_, err := Execute("task", string(args))
 	if err == nil {
 		t.Fatal("expected task to reject a working_directory outside the workspace root")
+	}
+}
+
+func TestSearchPatterns(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a\nfunc Alpha() {}\nvar long = \""+strings.Repeat("z", 400)+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := searchPatterns([]any{"func Alpha", "long =", "nomatchxyz"}, dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"=== func Alpha ===", "a.go:2:", "=== long = ===", "…", "=== nomatchxyz ===", "no matches"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, strings.Repeat("z", 300)) {
+		t.Error("long match line not clipped")
 	}
 }

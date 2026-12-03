@@ -1463,3 +1463,74 @@ func TestRateLimitDelay_Capped(t *testing.T) {
 		t.Errorf("rateLimitDelay(5) = %v, want %v (capped at max)", got, rateLimitMaxDelay)
 	}
 }
+
+func TestTrimOldToolResults(t *testing.T) {
+	big := strings.Repeat("x", 5000)
+	history := func(n int) []codeMessage {
+		h := []codeMessage{{Role: "system", Content: big}}
+		for i := 0; i < n; i++ {
+			h = append(h, codeMessage{Role: "assistant", Content: "step"}, codeMessage{Role: "tool", Content: big, ToolCallID: fmt.Sprint(i)})
+		}
+		return h
+	}
+	count := func(got []codeMessage) (trimmed, whole int) {
+		for _, m := range got {
+			if m.Role != "tool" {
+				continue
+			}
+			if strings.Contains(m.Content, "older tool output trimmed") && len(m.Content) < 800 {
+				trimmed++
+			} else if m.Content == big {
+				whole++
+			}
+		}
+		return
+	}
+	for _, c := range []struct{ results, trimmed int }{{6, 0}, {13, 0}, {14, 8}, {21, 8}, {22, 16}} {
+		got := trimOldToolResults(history(c.results))
+		trimmed, whole := count(got)
+		if trimmed != c.trimmed || whole != c.results-c.trimmed || got[0].Content != big {
+			t.Errorf("%d results: trimmed %d, whole %d; want the %d oldest trimmed and the system prompt kept", c.results, trimmed, whole, c.trimmed)
+		}
+	}
+	h := history(14)
+	trimOldToolResults(h)
+	if h[2].Content != big {
+		t.Error("trimOldToolResults changed the session's own history")
+	}
+}
+
+// The prompt sent at step N must start with exactly what was sent at step N-1
+// (until the next block is trimmed), or the provider's prompt cache misses.
+func TestTrimOldToolResultsKeepsPromptPrefix(t *testing.T) {
+	big := strings.Repeat("y", 3000)
+	h := []codeMessage{{Role: "system", Content: "sys"}}
+	var prev []codeMessage
+	changes := 0
+	for i := 0; i < 30; i++ {
+		h = append(h, codeMessage{Role: "assistant", Content: "step"}, codeMessage{Role: "tool", Content: big, ToolCallID: fmt.Sprint(i)})
+		got := trimOldToolResults(h)
+		for j := range prev {
+			if got[j].Content != prev[j].Content {
+				changes++
+				break
+			}
+		}
+		prev = got
+	}
+	// 30 results with keep 6 and step 8: the cut moves at results 14, 22 and 30.
+	if changes != 3 {
+		t.Errorf("prompt prefix changed %d times over 30 steps, want 3", changes)
+	}
+}
+
+func TestCodeSessionModelDefaultsToGroq(t *testing.T) {
+	for _, c := range []struct{ alias, want string }{
+		{"auto", "groq"}, {"", "groq"}, {"fast", "groq"},
+		{"anthropic", "anthropic"}, {"think", ":think"},
+	} {
+		if got := codeSessionModel(resolveModelAlias(c.alias)); got != c.want {
+			t.Errorf("model %q: got %q, want %q", c.alias, got, c.want)
+		}
+	}
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.80.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.79.2...v1.80.0) (2026-12-03)
+
+
+### Features
+
+* **runner:** background runs name their run so they're charged to its starter ([#457](https://github.com/bluefunda/bluefunda-ai/issues/457)) ([78980d1](https://github.com/bluefunda/bluefunda-ai/commit/78980d1f959453277c70c5a903fa18cd37225b38))
+
 ## [1.79.2](https://github.com/bluefunda/bluefunda-ai/compare/v1.79.1...v1.79.2) (2026-12-02)
 
 

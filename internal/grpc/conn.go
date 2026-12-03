@@ -273,6 +273,10 @@ func authStreamInterceptor(ts *TokenSource) grpc.StreamClientInterceptor {
 	}
 }
 
+// agentRunMetadataKey names the background agent run a call is made for
+// (cai-bff's grpc.AgentRunMetadataKey).
+const agentRunMetadataKey = "x-bf-agent-run"
+
 // attachToken reads the current token, extracts the user ID (sub claim) and
 // realm from the JWT, and attaches authorization, realm, and user ID as gRPC metadata.
 func attachToken(ctx context.Context, ts *TokenSource) (context.Context, error) {
@@ -290,6 +294,12 @@ func attachToken(ctx context.Context, ts *TokenSource) (context.Context, error) 
 		"x-realm", realm,
 		"x-user-id", claims.Sub,
 	)
+	// In a background agent run, bai-runner sets BAI_AGENT_RUN to the run's
+	// workflow ID: cai-bff then charges this call to the user who started the
+	// run, not to the runner's service user (agentRunMetadataKey).
+	if run := app.Getenv("AGENT_RUN"); run != "" {
+		md.Set(agentRunMetadataKey, run)
+	}
 	return metadata.NewOutgoingContext(ctx, md), nil
 }
 

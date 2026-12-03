@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.82.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.81.2...v1.82.0) (2026-12-03)
+
+
+### Features
+
+* **agent:** escalate to Claude only after both cheap models fail, interactively ([#471](https://github.com/bluefunda/bluefunda-ai/issues/471)) ([d0b1e38](https://github.com/bluefunda/bluefunda-ai/commit/d0b1e384a357861371a1145388a4aeda5a21cc67))
+
 ## [1.81.2](https://github.com/bluefunda/bluefunda-ai/compare/v1.81.1...v1.81.2) (2026-12-03)
 
 

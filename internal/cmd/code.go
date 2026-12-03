@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -608,6 +609,8 @@ func runAgenticSession(args []string) error {
 	}
 
 	// --- Interactive TUI mode ---
+	// Someone is watching: a task both cheap models failed may escalate.
+	interactiveSession.Store(true)
 	// Use sessionID as the chatID so all turns of the same session share one
 	// identifier on the server. Previously a new UUID was generated per turn,
 	// making server-side grouping impossible (#183).
@@ -1282,18 +1285,19 @@ func agenticLoopTUI(
 	emptyRetries := 0 // retries after an empty or unreadable model turn
 	// retryModelTurn decides whether to redo a turn the model failed
 	// (no answer, or output its provider could not parse): once on the same
-	// model, then once on the fallback model. It reports the retry.
+	// model, then on the cheap fallback model, then — only in an interactive
+	// session — on the escalation model. It reports the retry.
 	retryModelTurn := func(why string) bool {
-		if emptyRetries >= 2 {
+		if emptyRetries >= 3 {
 			return false
 		}
 		emptyRetries++
-		if emptyRetries == 2 {
-			fb := fallbackModel(model)
+		if emptyRetries >= 2 {
+			fb := nextFallback(emptyRetries, model, interactiveSession.Load())
 			if fb == "" {
 				return false
 			}
-			ch <- tui.StreamEvent{Kind: "chunk", Chunk: fmt.Sprintf("\n↻ %s twice; continuing with %s\n", why, fb)}
+			ch <- tui.StreamEvent{Kind: "chunk", Chunk: fmt.Sprintf("\n↻ %s; continuing with %s\n", why, fb)}
 			model = fb
 			return true
 		}
@@ -2404,6 +2408,38 @@ func fallbackModel(current string) string {
 		return ""
 	}
 	return fb
+}
+
+// interactiveSession is set by the TUI: someone is watching, so a task both
+// cheap models failed may escalate to the escalation model. Headless runs and
+// background runs (bai-runner) never escalate.
+var interactiveSession atomic.Bool
+
+// escalationModel is the model after the fallback failed too, in interactive
+// sessions: BAI_ESCALATION_MODEL, default anthropic; "off" disables it.
+func escalationModel(current string) string {
+	m := app.Getenv("ESCALATION_MODEL")
+	if m == "" {
+		m = "anthropic"
+	}
+	if strings.EqualFold(m, current) || m == "off" {
+		return ""
+	}
+	return m
+}
+
+// nextFallback is the model for failed-turn retry step (2: the cheap
+// fallback; 3: escalation, interactive only), or "" to stop.
+func nextFallback(step int, current string, interactive bool) string {
+	switch step {
+	case 2:
+		return fallbackModel(current)
+	case 3:
+		if interactive {
+			return escalationModel(current)
+		}
+	}
+	return ""
 }
 
 // isModelOutputError reports a provider failing to parse the model's own

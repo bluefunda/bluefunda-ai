@@ -1491,6 +1491,12 @@ func agenticLoopTUI(
 
 		emptyRetries = 0 // a good turn: later failures get their own retries
 
+		// gpt-oss sometimes prefixes a tool name with an invented namespace
+		// ("repo_browser.list_dir"): call the tool it means.
+		for i := range toolCalls {
+			toolCalls[i].Name = tools.StripNamespace(toolCalls[i].Name)
+		}
+
 		// Build assistant tool-call turn in history
 		assistantMsg := codeMessage{Role: "assistant", Content: text}
 		for _, tc := range toolCalls {

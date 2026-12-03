@@ -1486,7 +1486,7 @@ func TestTrimOldToolResults(t *testing.T) {
 		}
 		return
 	}
-	for _, c := range []struct{ results, trimmed int }{{6, 0}, {13, 0}, {14, 8}, {21, 8}, {22, 16}} {
+	for _, c := range []struct{ results, trimmed int }{{4, 0}, {11, 0}, {12, 8}, {19, 8}, {20, 16}} {
 		got := trimOldToolResults(history(c.results))
 		trimmed, whole := count(got)
 		if trimmed != c.trimmed || whole != c.results-c.trimmed || got[0].Content != big {

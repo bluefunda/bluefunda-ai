@@ -38,6 +38,9 @@ Each tool step is a full model round trip, so use few, full steps:
 - Do the work in this repo yourself, including README/AGENTS.md updates and
   tests: never hand it to a subagent (the task tool), which starts from
   scratch and is many times slower.
+- When you need the user to choose (which approach, which repo, a name),
+  call ask_user with 2-4 options instead of asking in plain text; never ask
+  for things you can check yourself.
 - Make each edit once, then verify (build/tests) when the task changes code.
 - When done, reply in a few lines with what changed.`
 

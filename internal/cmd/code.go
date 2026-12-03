@@ -1109,6 +1109,9 @@ func drainPrintStreamWith(ch <-chan tui.StreamEvent, outputFormat string, w, err
 				enc := json.NewEncoder(w)
 				enc.Encode(map[string]any{"type": "tool_result", "name": ev.ToolName, "status": ev.Status, "duration_ms": ev.DurationMs}) //nolint:errcheck
 			}
+		case "question":
+			// Nobody to ask: an empty answer tells the model to decide itself.
+			ev.AnswerCh <- ""
 		case "approval":
 			// Headless mode has nobody to ask: decline, like Claude Code's -p,
 			// instead of blocking the agentic loop forever on the reply (#406).
@@ -2069,7 +2072,7 @@ func executeTools(
 	// Denied tools return immediately (no dialog); allow-matched tools skip the prompt.
 	unprompted := func(calls []ui.ToolCallEvent) bool {
 		for _, tc := range calls {
-			if tools.AlwaysAsk(tc.Name) {
+			if tools.AlwaysAsk(tc.Name) || tc.Name == tools.AskUserTool {
 				return false
 			}
 		}
@@ -2161,6 +2164,11 @@ func executeWithApprovalTUI(
 ) (string, error) {
 	if strings.TrimSpace(tc.Arguments) == "" {
 		tc.Arguments = "{}" // no-argument call sent as "" by some models
+	}
+
+	// --- ask_user: the TUI asks the user; headless runs answer "" ---
+	if tc.Name == tools.AskUserTool {
+		return askUser(tc, ch), nil
 	}
 
 	// --- Plan mode (hard policy — checked before hooks/permissions/--auto) ---
@@ -2317,6 +2325,25 @@ func executeWithApprovalTUI(
 
 // reportNotRun tells the UI a tool call ended without running, so its row
 // doesn't stay "running". Every call gets exactly one tool_exec event.
+// askUser shows an ask_user question and waits for the answer. Headless
+// consumers answer "" at once, which tells the model to decide itself.
+func askUser(tc ui.ToolCallEvent, ch chan<- tui.StreamEvent) string {
+	a, err := tools.ParseAskUser(tc.Arguments)
+	if err != nil {
+		reportNotRun(ch, tc, "invalid question")
+		return "ask_user: " + err.Error()
+	}
+	answerCh := make(chan string, 1)
+	ch <- tui.StreamEvent{Kind: "question", ToolID: tc.ID, ToolName: tc.Name, Question: a.Question, Options: a.Options, AnswerCh: answerCh}
+	answer := <-answerCh
+	summary := answer
+	if summary == "" {
+		summary = "no answer"
+	}
+	ch <- tui.StreamEvent{Kind: "tool_exec", ToolID: tc.ID, ToolName: tc.Name, Status: "ok", Summary: summary}
+	return tools.AskUserResult(answer)
+}
+
 func reportNotRun(ch chan<- tui.StreamEvent, tc ui.ToolCallEvent, why string) {
 	ch <- tui.StreamEvent{Kind: "tool_exec", ToolID: tc.ID, ToolName: tc.Name, Status: "error", Summary: why}
 }

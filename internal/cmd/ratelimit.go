@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -66,6 +67,12 @@ func runRateLimit(cmd *cobra.Command, args []string) error {
 		{"Allowed", fmt.Sprintf("%t", resp.GetAllowed())},
 		{"Remaining", fmt.Sprintf("%d", resp.GetRemaining())},
 	}
+	// While blocked, the reset time is the used-up window's (usually the 5-hour one).
+	if !resp.GetAllowed() {
+		if r := resetLabel(resp.GetResetAt(), time.Now()); r != "" {
+			rows = append(rows, []string{"Resets", r})
+		}
+	}
 
 	if stats := resp.GetUserStats(); stats != nil {
 		rows = append(rows, []string{"Plan", stats.GetPlanType()})
@@ -106,4 +113,23 @@ func runRateLimit(cmd *cobra.Command, args []string) error {
 
 	p.Table(headers, rows)
 	return nil
+}
+
+// resetLabel shows a Unix reset time as "in 2h 14m (at 15:40)", or "" when it
+// is unknown or already past.
+func resetLabel(resetAt int64, now time.Time) string {
+	if resetAt <= 0 {
+		return ""
+	}
+	at := time.Unix(resetAt, 0)
+	d := at.Sub(now).Round(time.Minute)
+	if d <= 0 {
+		return ""
+	}
+	h, m := int(d.Hours()), int(d.Minutes())%60
+	in := fmt.Sprintf("%dm", m)
+	if h > 0 {
+		in = fmt.Sprintf("%dh %dm", h, m)
+	}
+	return fmt.Sprintf("in %s (at %s)", in, at.Local().Format("15:04"))
 }

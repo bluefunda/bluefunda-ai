@@ -457,3 +457,32 @@ func IsSafeBashCommand(argumentsJSON string) bool {
 	cmd, _ := args["command"].(string)
 	return BashReadOnly(strings.TrimSpace(cmd))
 }
+
+// IsKnownTool reports whether name is a built-in or pack tool.
+func IsKnownTool(name string) bool {
+	if _, ok := lookupPackTool(name); ok {
+		return true
+	}
+	if name == taskSchema().Function.Name {
+		return true
+	}
+	for _, s := range builtinSchemas() {
+		if s.Function.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// StripNamespace maps a tool name with an invented namespace prefix
+// ("repo_browser.list_dir", "functions.read_file") to the known tool it
+// names. Other names come back unchanged.
+func StripNamespace(name string) string {
+	if IsKnownTool(name) {
+		return name
+	}
+	if i := strings.LastIndex(name, "."); i >= 0 && IsKnownTool(name[i+1:]) {
+		return name[i+1:]
+	}
+	return name
+}

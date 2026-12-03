@@ -92,8 +92,8 @@ func runRateLimit(cmd *cobra.Command, args []string) error {
 		rpmPct := stats.GetRpmPercentage()
 		rpmBar := usageBarASCII(rpmPct, 10)
 		rows = append(rows, []string{"RPM", fmt.Sprintf("%d/%d [%s] %.1f%%", stats.GetRpmUsed(), stats.GetRpmLimit(), rpmBar, rpmPct)})
-		addUsageRow("Daily", stats.GetDailyPercentage())
-		addUsageRow("Monthly", stats.GetMonthlyPercentage())
+		addUsageRow("5-hour", stats.GetDailyPercentage())   // proto still names the 5-hour window "daily"
+		addUsageRow("Weekly", stats.GetMonthlyPercentage()) // and the weekly window "monthly"
 	}
 
 	if usage := resp.GetTokenUsage(); usage != nil {

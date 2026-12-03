@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.81.2](https://github.com/bluefunda/bluefunda-ai/compare/v1.81.1...v1.81.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **agent:** fall back to Gemini Flash Lite, not Claude ([#469](https://github.com/bluefunda/bluefunda-ai/issues/469)) ([1b91b73](https://github.com/bluefunda/bluefunda-ai/commit/1b91b736447d56db717bba4dd186d7c9aa5c1eab))
+
 ## [1.81.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.81.0...v1.81.1) (2026-12-03)
 
 

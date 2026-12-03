@@ -2391,12 +2391,14 @@ func isEmptyModelReply(text string) bool {
 }
 
 // fallbackModel is the model to continue with after the current one gave no
-// answer twice: BAI_FALLBACK_MODEL, default anthropic; "" when the current
+// answer twice: BAI_FALLBACK_MODEL, default gemini (Gemini Flash Lite, about
+// as cheap as gpt-oss: a Claude default quietly finished "Groq" runs on
+// Claude at many times the cost); "" when the current
 // model already is the fallback.
 func fallbackModel(current string) string {
 	fb := app.Getenv("FALLBACK_MODEL")
 	if fb == "" {
-		fb = "anthropic"
+		fb = "gemini"
 	}
 	if strings.EqualFold(fb, current) || fb == "off" {
 		return ""

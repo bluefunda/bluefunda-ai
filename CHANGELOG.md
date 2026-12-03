@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.80.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.80.0...v1.80.1) (2026-12-03)
+
+
+### Performance Improvements
+
+* **code:** fewer, cheaper agent steps; Groq by default ([#459](https://github.com/bluefunda/bluefunda-ai/issues/459)) ([7198e05](https://github.com/bluefunda/bluefunda-ai/commit/7198e0584fadfafffb1289ccf4593d7c0cb644d2))
+
 ## [1.80.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.79.2...v1.80.0) (2026-12-03)
 
 

@@ -269,3 +269,28 @@ func TestEnsureValidToken(t *testing.T) {
 		t.Fatal("expected error for missing token")
 	}
 }
+
+// In a background agent run (BAI_AGENT_RUN set by bai-runner) every call names
+// the run, so cai-bff charges it to the run's starter; otherwise nothing is sent.
+func TestAttachToken_AgentRun(t *testing.T) {
+	testJWT := "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0LXVzZXItMTIzIn0.dGVzdC1zaWc"
+	ts := NewTokenSource(&config.Config{Auth: config.Auth{AccessToken: testJWT, TokenExpiry: time.Now().Add(time.Hour)}}, nil)
+
+	ctx, err := attachToken(context.Background(), ts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if md, _ := metadata.FromOutgoingContext(ctx); len(md.Get(agentRunMetadataKey)) != 0 {
+		t.Errorf("interactive session sent %s", agentRunMetadataKey)
+	}
+
+	t.Setenv("BAI_AGENT_RUN", "agent-run-trm-bluefunda-x-bai-docs")
+	ctx, err = attachToken(context.Background(), ts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md, _ := metadata.FromOutgoingContext(ctx)
+	if got := md.Get(agentRunMetadataKey); len(got) != 1 || got[0] != "agent-run-trm-bluefunda-x-bai-docs" {
+		t.Errorf("%s = %q", agentRunMetadataKey, got)
+	}
+}

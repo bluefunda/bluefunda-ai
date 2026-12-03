@@ -298,6 +298,11 @@ func (r *Runner) runBai(ctx context.Context, dir, repo string, in Input) (summar
 	cmd := exec.CommandContext(ctx, r.Bai, args...)
 	cmd.Dir = repo
 	cmd.Env = append(append([]string(nil), r.Env...), "BAI_TOKEN_COMMAND=cat "+tokenFile)
+	if activity.IsActivity(ctx) {
+		// The run workflow this round belongs to: bai sends it with every call
+		// (x-bf-agent-run), and cai-bff charges the calls to the run's starter.
+		cmd.Env = append(cmd.Env, "BAI_AGENT_RUN="+activity.GetInfo(ctx).WorkflowExecution.ID)
+	}
 	stderr := &capBuffer{max: 4096}
 	cmd.Stderr = stderr
 	stdout, err := cmd.StdoutPipe()

@@ -2346,13 +2346,6 @@ func fallbackModel(current string) string {
 	return fb
 }
 
-func orDefault(model string) string {
-	if model == "" {
-		return "the default model"
-	}
-	return model
-}
-
 // isModelOutputError reports a provider failing to parse the model's own
 // output (Groq: "Parsing failed. The model generated output that could not
 // be parsed", "tool_use_failed"): usually fine on a retry.

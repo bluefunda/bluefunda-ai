@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.80.3](https://github.com/bluefunda/bluefunda-ai/compare/v1.80.2...v1.80.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* **cli:** show sub-cent budgets and name rate-limit windows correctly ([#462](https://github.com/bluefunda/bluefunda-ai/issues/462)) ([8e1a961](https://github.com/bluefunda/bluefunda-ai/commit/8e1a96151e58139fe8815ec2cbab579023f248e2))
+
 ## [1.80.2](https://github.com/bluefunda/bluefunda-ai/compare/v1.80.1...v1.80.2) (2026-12-03)
 
 

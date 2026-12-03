@@ -80,6 +80,9 @@ func ExecuteContext(ctx context.Context, name, argumentsJSON string) (string, er
 
 	switch name {
 	case "read_file":
+		if paths, ok := args["paths"].([]any); ok && len(paths) > 0 {
+			return readFiles(paths)
+		}
 		path, _ := args["path"].(string)
 		offset, _ := args["offset"].(float64)
 		limit, _ := args["limit"].(float64)
@@ -127,9 +130,12 @@ func ExecuteContext(ctx context.Context, name, argumentsJSON string) (string, er
 		pattern, _ := args["pattern"].(string)
 		return SearchFiles(dir, pattern)
 	case "search_content":
-		pattern, _ := args["pattern"].(string)
 		dir, _ := args["directory"].(string)
 		glob, _ := args["glob"].(string)
+		if patterns, ok := args["patterns"].([]any); ok && len(patterns) > 0 {
+			return searchPatterns(patterns, dir, glob)
+		}
+		pattern, _ := args["pattern"].(string)
 		return SearchContent(pattern, dir, glob)
 	case "web_fetch":
 		rawURL, _ := args["url"].(string)
@@ -244,6 +250,40 @@ func resolveSymlinksBestEffort(path string) string {
 // ReadFile returns the contents of a file, optionally starting at line offset
 // and reading at most limit lines. offset=0, limit=0 reads the whole file.
 // Lines are returned prefixed with their 1-based line number.
+// maxReadFiles bounds one batched read_file call.
+const maxReadFiles = 20
+
+// readFiles reads several whole files in one call (read_file with paths),
+// each under a "=== path ===" header, so the model can gather what it needs
+// in one step instead of one step per file. A file that cannot be read gets
+// its error in place of its content.
+func readFiles(paths []any) (string, error) {
+	if len(paths) > maxReadFiles {
+		return "", fmt.Errorf("read at most %d files per call (got %d)", maxReadFiles, len(paths))
+	}
+	var b strings.Builder
+	for _, p := range paths {
+		raw, _ := p.(string)
+		if raw == "" {
+			continue
+		}
+		fmt.Fprintf(&b, "=== %s ===\n", raw)
+		confined, err := confinePath(workspaceRoot(), raw)
+		if err == nil {
+			var out string
+			if out, err = ReadFile(confined, 0, 0); err == nil {
+				b.WriteString(out)
+				if !strings.HasSuffix(out, "\n") {
+					b.WriteString("\n")
+				}
+				continue
+			}
+		}
+		fmt.Fprintf(&b, "error: %v\n", err)
+	}
+	return b.String(), nil
+}
+
 func ReadFile(path string, offset, limit int) (string, error) {
 	if path == "" {
 		return "", fmt.Errorf("path is required")
@@ -296,17 +336,24 @@ func EditFile(path, oldStr, newStr string, replaceAll bool) (string, error) {
 	}
 	content := string(b)
 	count := strings.Count(content, oldStr)
-	if count == 0 {
-		return "", fmt.Errorf("old_string not found in %s", path)
-	}
-	if !replaceAll && count > 1 {
+	var updated, note string
+	switch {
+	case count == 0 && !replaceAll:
+		start, end, n := findLoose(content, oldStr)
+		if n == 0 {
+			return "", fmt.Errorf("old_string not found in %s; read the file again and copy old_string exactly", path)
+		}
+		if n > 1 {
+			return "", fmt.Errorf("old_string matches %d places in %s (ignoring whitespace and quote style); add more surrounding context", n, path)
+		}
+		updated, note, count = content[:start]+newStr+content[end:], looseNote, 1
+	case count == 0:
+		return "", fmt.Errorf("old_string not found in %s; read the file again and copy old_string exactly", path)
+	case !replaceAll && count > 1:
 		return "", fmt.Errorf("old_string matches %d occurrences in %s; add more surrounding context to make it unique", count, path)
-	}
-
-	var updated string
-	if replaceAll {
+	case replaceAll:
 		updated = strings.ReplaceAll(content, oldStr, newStr)
-	} else {
+	default:
 		updated = strings.Replace(content, oldStr, newStr, 1)
 	}
 
@@ -335,7 +382,7 @@ func EditFile(path, oldStr, newStr string, replaceAll bool) (string, error) {
 	if replaceAll {
 		n = count
 	}
-	return fmt.Sprintf("edited %d occurrence(s) in %s", n, path), nil
+	return fmt.Sprintf("edited %d occurrence(s) in %s%s", n, path, note) + duplicateHeadingWarning(path, content, updated), nil
 }
 
 // PatchFile applies multiple old→new string replacements to a file atomically.
@@ -362,8 +409,14 @@ func PatchFile(path string, edits []PatchEdit) (string, error) {
 			return "", fmt.Errorf("edits[%d]: old_string is required", i)
 		}
 		count := strings.Count(original, e.OldString)
+		if count == 0 && !e.ReplaceAll {
+			_, _, count = findLoose(original, e.OldString)
+			if count > 1 {
+				return "", fmt.Errorf("edits[%d]: old_string matches %d places in %s (ignoring whitespace and quote style); add more surrounding context", i, count, path)
+			}
+		}
 		if count == 0 {
-			return "", fmt.Errorf("edits[%d]: old_string not found in %s", i, path)
+			return "", fmt.Errorf("edits[%d]: old_string not found in %s; read the file again and copy old_string exactly", i, path)
 		}
 		if !e.ReplaceAll && count > 1 {
 			return "", fmt.Errorf("edits[%d]: old_string matches %d occurrences in %s; add surrounding context to make it unique, or set replace_all: true", i, count, path)
@@ -378,9 +431,14 @@ func PatchFile(path string, edits []PatchEdit) (string, error) {
 			n := strings.Count(content, e.OldString)
 			content = strings.ReplaceAll(content, e.OldString, e.NewString)
 			totalReplaced += n
-		} else {
+		} else if strings.Contains(content, e.OldString) {
 			content = strings.Replace(content, e.OldString, e.NewString, 1)
 			totalReplaced++
+		} else if start, end, n := findLoose(content, e.OldString); n == 1 {
+			content = content[:start] + e.NewString + content[end:]
+			totalReplaced++
+		} else {
+			return "", fmt.Errorf("old_string %q no longer found in %s after the earlier edits; nothing was written", firstLine(e.OldString), path)
 		}
 	}
 
@@ -410,7 +468,7 @@ func PatchFile(path string, edits []PatchEdit) (string, error) {
 	}
 
 	diff := unifiedDiff(path, original, content)
-	return fmt.Sprintf("patched %s (%d replacement(s))\n\n%s", path, totalReplaced, diff), nil
+	return fmt.Sprintf("patched %s (%d replacement(s))%s\n\n%s", path, totalReplaced, duplicateHeadingWarning(path, original, content), diff), nil
 }
 
 // unifiedDiff returns a unified diff of original→updated content using the
@@ -454,10 +512,11 @@ func WriteFile(path, content string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return "", fmt.Errorf("create dirs for %s: %w", path, err)
 	}
+	before, _ := os.ReadFile(path)
 	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 		return "", fmt.Errorf("write %s: %w", path, err)
 	}
-	return fmt.Sprintf("wrote %d bytes to %s", len(content), path), nil
+	return fmt.Sprintf("wrote %d bytes to %s", len(content), path) + duplicateHeadingWarning(path, string(before), content), nil
 }
 
 // ListDir lists the immediate contents of a directory.
@@ -536,7 +595,54 @@ func Bash(command string) (string, error) {
 	return out.String(), nil
 }
 
-const searchContentMaxResults = 200
+// searchContentMaxResults caps one search's matches, and searchLineMax each
+// match line: every search result is re-sent to the model on every later
+// step, so long results cost many times their size.
+const (
+	searchContentMaxResults = 60
+	searchLineMax           = 240
+	// searchPerPattern caps each pattern's matches in a batched search.
+	searchPerPattern  = 20
+	maxSearchPatterns = 10
+)
+
+// searchPatterns runs several searches in one call (search_content with
+// patterns), each under a "=== pattern ===" header with at most
+// searchPerPattern matches.
+func searchPatterns(patterns []any, dir, glob string) (string, error) {
+	if len(patterns) > maxSearchPatterns {
+		return "", fmt.Errorf("search at most %d patterns per call (got %d)", maxSearchPatterns, len(patterns))
+	}
+	var b strings.Builder
+	for _, p := range patterns {
+		pattern, _ := p.(string)
+		if pattern == "" {
+			continue
+		}
+		fmt.Fprintf(&b, "=== %s ===\n", pattern)
+		out, err := SearchContent(pattern, dir, glob)
+		if err != nil {
+			fmt.Fprintf(&b, "error: %v\n", err)
+			continue
+		}
+		lines := strings.Split(out, "\n")
+		if len(lines) > searchPerPattern {
+			lines = append(lines[:searchPerPattern], fmt.Sprintf("... (%d more)", len(lines)-searchPerPattern))
+		}
+		b.WriteString(strings.Join(lines, "\n") + "\n")
+	}
+	return b.String(), nil
+}
+
+// clipLines shortens over-long match lines (minified files, long strings).
+func clipLines(lines []string) []string {
+	for i, l := range lines {
+		if len(l) > searchLineMax {
+			lines[i] = l[:searchLineMax] + "…"
+		}
+	}
+	return lines
+}
 
 // SearchContent searches file contents for a regex pattern.
 // Prefers ripgrep (rg) when available; falls back to pure-Go line scanning.
@@ -572,7 +678,7 @@ func searchContentRg(rgPath, pattern, dir, glob string) (string, error) {
 	cmd.Stderr = &out
 	_ = cmd.Run() // rg exits 1 when no matches; that's fine
 
-	lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
+	lines := clipLines(strings.Split(strings.TrimRight(out.String(), "\n"), "\n"))
 	if len(lines) == 1 && lines[0] == "" {
 		return "no matches found", nil
 	}
@@ -619,7 +725,7 @@ func searchContentGo(pattern, dir, glob string) (string, error) {
 			lineNum++
 			line := scanner.Text()
 			if re.MatchString(line) {
-				results = append(results, fmt.Sprintf("%s:%d: %s", path, lineNum, line))
+				results = append(results, clipLines([]string{fmt.Sprintf("%s:%d: %s", path, lineNum, line)})[0])
 				if len(results) >= searchContentMaxResults {
 					return filepath.SkipAll
 				}
@@ -794,4 +900,136 @@ func WebSearch(query string) (string, error) {
 		return fmt.Sprintf("No results found for: %s\nTry web_fetch with a specific URL instead.", query), nil
 	}
 	return sb.String(), nil
+}
+
+const looseNote = " (old_string matched after ignoring whitespace and quote differences)"
+
+// findLoose finds oldStr in content line by line when there is no exact
+// match, ignoring what models commonly get wrong when they copy text back:
+// trailing spaces, CRLF, indentation, runs of spaces, and curly versus straight
+// quotes and dashes. It returns the byte range of the matched lines and how
+// many places matched; callers use the range only when exactly one did. A
+// stricter pass (only trailing whitespace and quote style) runs first, so
+// a looser pass never makes an otherwise unique match ambiguous.
+func findLoose(content, oldStr string) (start, end, count int) {
+	old := strings.Split(strings.TrimRight(strings.ReplaceAll(oldStr, "\r\n", "\n"), "\n"), "\n")
+	if strings.TrimSpace(strings.Join(old, "")) == "" {
+		return 0, 0, 0
+	}
+	lines := strings.SplitAfter(content, "\n")
+	offsets := make([]int, len(lines)+1)
+	for i, l := range lines {
+		offsets[i+1] = offsets[i] + len(l)
+	}
+	for _, norm := range []func(string) string{normalizeLineStrict, normalizeLineLoose} {
+		want := make([]string, len(old))
+		for i, l := range old {
+			want[i] = norm(l)
+		}
+		count = 0
+		for i := 0; i+len(want) <= len(lines); i++ {
+			match := true
+			for k := range want {
+				if norm(lines[i+k]) != want[k] {
+					match = false
+					break
+				}
+			}
+			if !match {
+				continue
+			}
+			count++
+			if count == 1 {
+				start = offsets[i]
+				end = offsets[i+len(want)]
+				// Keep the last line's newline unless old_string ended with one.
+				if !strings.HasSuffix(oldStr, "\n") && strings.HasSuffix(content[start:end], "\n") {
+					end--
+					if end > start && content[end-1] == '\r' {
+						end--
+					}
+				}
+			}
+		}
+		if count > 0 {
+			return start, end, count
+		}
+	}
+	return 0, 0, 0
+}
+
+var quoteFolder = strings.NewReplacer(
+	"\u2018", "'", "\u2019", "'", "\u201c", `"`, "\u201d", `"`,
+	"\u2013", "-", "\u2014", "-", "\u00a0", " ",
+)
+
+func normalizeLineStrict(s string) string {
+	return quoteFolder.Replace(strings.TrimRight(s, " \t\r\n"))
+}
+
+func normalizeLineLoose(s string) string {
+	return strings.Join(strings.Fields(quoteFolder.Replace(s)), " ")
+}
+
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[:i]
+	}
+	return s
+}
+
+// duplicateHeadingWarning returns a note for the model when an edit to a
+// Markdown file leaves a heading appearing more often than it did before:
+// models adding a "## Setup" section often miss that the file already has one,
+// and the doc ends up with two. Headings that were already repeated (e.g. a
+// "### Example" under each command) are not reported.
+func duplicateHeadingWarning(path, before, after string) string {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".md", ".markdown", ".mdx":
+	default:
+		return ""
+	}
+	old, now := markdownHeadings(before), markdownHeadings(after)
+	var dups []string
+	for _, h := range now.order {
+		if n := now.count[h]; n > 1 && n > old.count[h] {
+			dups = append(dups, fmt.Sprintf("%q (%d times)", h, n))
+		}
+	}
+	if len(dups) == 0 {
+		return ""
+	}
+	return "\nwarning: these headings now appear more than once: " + strings.Join(dups, ", ") +
+		". The file already had that section: merge the new text into the existing section and remove the copy."
+}
+
+type headingSet struct {
+	count map[string]int
+	order []string
+}
+
+// markdownHeadings counts ATX headings ("## Title"), outside fenced code.
+func markdownHeadings(doc string) headingSet {
+	hs := headingSet{count: map[string]int{}}
+	inFence := false
+	for _, line := range strings.Split(doc, "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+			inFence = !inFence
+			continue
+		}
+		if inFence || !strings.HasPrefix(t, "#") {
+			continue
+		}
+		level := len(t) - len(strings.TrimLeft(t, "#"))
+		if level > 6 || len(t) == level || t[level] != ' ' {
+			continue
+		}
+		key := strings.Repeat("#", level) + " " + strings.Join(strings.Fields(strings.ToLower(strings.TrimRight(t[level:], " #"))), " ")
+		if hs.count[key] == 0 {
+			hs.order = append(hs.order, key)
+		}
+		hs.count[key]++
+	}
+	return hs
 }

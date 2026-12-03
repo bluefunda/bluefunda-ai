@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.81.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.81.0...v1.81.1) (2026-12-03)
+
+
+### Performance Improvements
+
+* **agent:** cheaper background runs; ask for a reply instead of failing silently ([#467](https://github.com/bluefunda/bluefunda-ai/issues/467)) ([c17109e](https://github.com/bluefunda/bluefunda-ai/commit/c17109ef815a37a795d8046d6b1c51c451e4088b))
+
 ## [1.81.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.80.3...v1.81.0) (2026-12-03)
 
 

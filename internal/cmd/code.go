@@ -1440,10 +1440,10 @@ func agenticLoopTUI(
 			estimatedCostUSD += estimateIterationCost(model, usage, estimateTokens(history))
 			if estimatedCostUSD >= maxBudgetUSD {
 				ch <- tui.StreamEvent{Kind: "chunk", Chunk: fmt.Sprintf(
-					"\n💰 Session budget limit $%.2f reached (est. $%.4f used). Stopping.\n",
-					maxBudgetUSD, estimatedCostUSD,
+					"\n💰 Session budget limit %s reached (est. $%.4f used). Stopping.\n",
+					formatUSD(maxBudgetUSD), estimatedCostUSD,
 				)}
-				return history, fmt.Errorf("budget limit $%.2f reached (est. $%.4f used)", maxBudgetUSD, estimatedCostUSD)
+				return history, fmt.Errorf("budget limit %s reached (est. $%.4f used)", formatUSD(maxBudgetUSD), estimatedCostUSD)
 			}
 		}
 
@@ -1743,6 +1743,15 @@ func modelPricing(model string) modelPrice {
 	default: // claude-sonnet, auto, think, unknown — conservative estimate
 		return modelPrice{3.00, 15.00}
 	}
+}
+
+// formatUSD shows a dollar amount with cents, or with four decimals when it
+// is below a cent so a tiny budget such as $0.0001 does not read as $0.00.
+func formatUSD(v float64) string {
+	if v > 0 && v < 0.01 {
+		return fmt.Sprintf("$%.4f", v)
+	}
+	return fmt.Sprintf("$%.2f", v)
 }
 
 // estimateIterationCost computes the approximate USD cost of one agentic iteration.

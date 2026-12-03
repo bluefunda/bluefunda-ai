@@ -159,7 +159,7 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 	budgetDetail := "no limit (--max-budget-usd / BAI_MAX_BUDGET_USD)"
 	if v := app.Getenv("MAX_BUDGET_USD"); v != "" {
 		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
-			budgetDetail = fmt.Sprintf("$%.2f per session (BAI_MAX_BUDGET_USD)", f)
+			budgetDetail = fmt.Sprintf("%s per session (BAI_MAX_BUDGET_USD)", formatUSD(f))
 		}
 	}
 	checks = append(checks, checkResult{"Budget limit", "info", budgetDetail})

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.80.2](https://github.com/bluefunda/bluefunda-ai/compare/v1.80.1...v1.80.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **agent:** start background runs only from /agent ([#456](https://github.com/bluefunda/bluefunda-ai/issues/456)) ([0c03060](https://github.com/bluefunda/bluefunda-ai/commit/0c03060692da5d76c75f951cf42ef369392258c1))
+
 ## [1.80.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.80.0...v1.80.1) (2026-12-03)
 
 

@@ -255,6 +255,25 @@ func builtinSchemas() []ToolSchema {
 		{
 			Type: "function",
 			Function: FunctionDef{
+				Name: AskUserTool,
+				Description: "Ask the user a question with a few answers to choose from; they pick one in a box or type their own. " +
+					"Use it when you are blocked on a decision that is the user's to make and that changes what you do next " +
+					"(which approach, which repo, what to name it). Don't use it for facts you can check yourself, for " +
+					"permission to run a tool (approval is asked separately), or for \"shall I continue?\". " +
+					"Put your recommended option first.",
+				Parameters: json.RawMessage(`{
+					"type": "object",
+					"properties": {
+						"question": {"type": "string", "description": "The question, ending with a question mark."},
+						"options":  {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 4, "description": "2-4 short answers; the user can also type their own."}
+					},
+					"required": ["question", "options"]
+				}`),
+			},
+		},
+		{
+			Type: "function",
+			Function: FunctionDef{
 				Name: "todo_write",
 				Description: "Keep a visible task list for the current work; the user sees it as a checklist. " +
 					"Use it for work with 3 or more steps, or when the user gives several tasks: write the list up front, " +

@@ -37,7 +37,7 @@ const DefaultAgentType = "general"
 // IsReadOnlyTool and the explore/plan agent types.
 var readOnlyToolNames = []string{
 	"read_file", "list_dir", "search_files", "search_content", "read_notebook",
-	"web_fetch", "web_search", "memory_read", "memory_list", "todo_write", "skill",
+	"web_fetch", "web_search", "memory_read", "memory_list", "todo_write", "skill", AskUserTool,
 }
 
 // BuiltinAgentTypes returns the agent types every session has.

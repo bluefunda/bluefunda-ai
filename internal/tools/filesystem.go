@@ -153,6 +153,10 @@ func ExecuteContext(ctx context.Context, name, argumentsJSON string) (string, er
 		return MemoryList()
 	case "todo_write":
 		return TodoWrite(argumentsJSON)
+	case AskUserTool:
+		// The interactive session answers this itself; reaching here means
+		// nobody can answer (headless run, subagent).
+		return NoUserAnswer, nil
 	case "skill":
 		name, _ := args["name"].(string)
 		file, _ := args["file"].(string)

@@ -266,6 +266,11 @@ type StreamEvent struct {
 	// approval: reply channel, and what option 2 ("don't ask again") covers
 	ReplyCh     chan ApprovalDecision
 	AlwaysLabel string
+	// question (ask_user): the question, its options and where the answer goes
+	// ("" = skipped)
+	Question string
+	Options  []string
+	AnswerCh chan string
 	// done / error
 	Err    error
 	ErrMsg string
@@ -342,6 +347,11 @@ type Model struct {
 	pendingApproval  *ApprovalRequestMsg
 	approvalIdx      approvalChoice // highlighted option in the permission dialog
 	approvalFeedback bool           // option 3 chosen: input box collects the note
+
+	// Question box (ask_user)
+	pendingQuestion *questionRequest
+	questionIdx     int  // highlighted option; len(options) = "type your own answer"
+	questionTyping  bool // typing an own answer in the input box
 
 	// Slash command menu
 	showSlash    bool
@@ -455,7 +465,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return next, cmd
 	}
-	if wasStreaming && !nm.streaming && len(nm.queued) > 0 && nm.pendingApproval == nil {
+	if wasStreaming && !nm.streaming && len(nm.queued) > 0 && nm.pendingApproval == nil && nm.pendingQuestion == nil {
 		var sendCmd tea.Cmd
 		nm, sendCmd = nm.releaseQueue()
 		cmd = tea.Batch(cmd, sendCmd)
@@ -630,6 +640,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		if m.pendingApproval != nil {
 			return m.handleApprovalKey(msg)
+		}
+		if m.pendingQuestion != nil {
+			return m.handleQuestionKey(msg)
 		}
 		if m.showModelPicker {
 			return m.handleModelPickerKey(msg)
@@ -1793,6 +1806,12 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 		m.approvalIdx = 0
 		*m = m.handleResize()
 		// No next-read cmd here — handleApprovalKey will resume the stream pump.
+
+	case "question":
+		// Like approval: the stream pump stays suspended until the answer.
+		m.pendingQuestion = &questionRequest{ToolID: ev.ToolID, Question: ev.Question, Options: ev.Options, AnswerCh: ev.AnswerCh}
+		m.questionIdx = 0
+		*m = m.handleResize()
 
 	case "rate_limited":
 		// Rate limit hit — shown as a styled system notice, not an AI chat bubble.

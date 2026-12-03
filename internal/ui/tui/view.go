@@ -48,7 +48,11 @@ func (m Model) View() string {
 		b.WriteString(m.renderApproval())
 		b.WriteByte('\n')
 	}
-	if m.pendingApproval == nil || m.approvalFeedback {
+	if m.pendingQuestion != nil {
+		b.WriteString(m.renderQuestion())
+		b.WriteByte('\n')
+	}
+	if (m.pendingApproval == nil || m.approvalFeedback) && (m.pendingQuestion == nil || m.questionTyping) {
 		if s := m.renderActivity(); s != "" {
 			b.WriteString(s)
 			b.WriteByte('\n')

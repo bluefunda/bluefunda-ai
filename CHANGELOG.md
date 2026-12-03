@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.82.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.82.0...v1.82.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **agent:** call the tool gpt-oss means when it adds a namespace ([#473](https://github.com/bluefunda/bluefunda-ai/issues/473)) ([abb828c](https://github.com/bluefunda/bluefunda-ai/commit/abb828cabae2f11bc43a9ce5b755c9f29ad243a5))
+
 ## [1.82.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.81.2...v1.82.0) (2026-12-03)
 
 

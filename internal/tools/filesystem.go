@@ -222,6 +222,9 @@ func ConfineToWorkspace(path string) (string, error) {
 }
 
 func confinePath(root, path string) (string, error) {
+	// Models sometimes pad a path with spaces (" .github/workflows/ci.yml");
+	// no real path in a repo starts or ends with one.
+	path = strings.TrimSpace(path)
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", fmt.Errorf("resolve path %q: %w", path, err)

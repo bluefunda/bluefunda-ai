@@ -67,14 +67,17 @@ func BuiltinAgentTypes() []AgentType {
 			Instructions: "You update the documentation of the repository in your working directory. " +
 				"Start from README.md and AGENTS.md, then check only what they claim: build files (Makefile, go.mod, package.json, " +
 				"Dockerfile, CI config), the commands, paths, settings and environment variables they name, and the top-level folder layout. " +
-				"Do not read whole source folders, lockfiles, generated files or large JSON. Stop reading after about 20 tool calls. " +
+				"Do not read whole source folders, lockfiles, generated files or large JSON. " +
+				"Each step re-sends everything read so far, so read in few, full steps: the docs and build files in one read_file call, " +
+				"then one batched search_content for what is left to check, then edit. Stop reading after about 8 tool calls. " +
 				"Fix what is wrong and add what is missing; keep correct sections as they are and never delete a section " +
 				"unless the code shows it is wrong. Make AGENTS.md useful to AI coding agents (commands, layout, conventions, gotchas), " +
 				"creating it if missing. Edit only README.md and AGENTS.md. Do not run git. " +
-				"Your final reply is pasted into the pull request as is: at most 3 short lines saying what changed, " +
+				"Your final reply is pasted into the pull request as is: at most 3 short lines saying what changed " +
+				"(or, when nothing needed changing, that the docs already match the code), " +
 				"with no preamble, no notes about your process and nothing else.",
 			Source:   "built-in",
-			MaxTurns: 25,
+			MaxTurns: 15,
 		},
 		{
 			// Coverage loops: the parent measures coverage and calls this

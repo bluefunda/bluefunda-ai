@@ -7,9 +7,10 @@ import (
 
 // MaxOutputChars caps the tool output sent back to the model. A single
 // command can print megabytes (cat-ing logs, a broad find), and one such
-// result fills the context window. Claude Code caps Bash output at 30 000
-// characters by default; the same limit applies here to every tool.
-const MaxOutputChars = 30_000
+// result fills the context window, and every later step re-sends it. Claude
+// Code caps Bash output at 30 000 characters; this is a little lower because
+// the agent loop re-sends recent results whole on each step.
+const MaxOutputChars = 24_000
 
 // CapOutput returns s unchanged when it fits in limit characters. Otherwise
 // it keeps the start and the end — where commands print what they are doing

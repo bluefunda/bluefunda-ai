@@ -1300,6 +1300,7 @@ func agenticLoopTUI(
 		ch <- tui.StreamEvent{Kind: "chunk", Chunk: fmt.Sprintf("\n↻ %s; retrying\n", why)}
 		return true
 	}
+	askedForReply := false       // asked once for a final reply after an empty one
 	contextRetries := 0          // drop-and-retry count for context-window errors
 	var lastPromptTokens int32   // prompt token count from the most recent iteration
 	var estimatedCostUSD float64 // cumulative estimated cost for this session turn
@@ -1455,6 +1456,14 @@ func agenticLoopTUI(
 		// a fallback model, instead of ending the task there.
 		if len(toolCalls) == 0 && isEmptyModelReply(text) && retryModelTurn("the model gave no answer") {
 			iteration--
+			continue
+		}
+		// No text at all after tool calls (gpt-oss on Groq sometimes just
+		// stops): ask once for the final reply instead of ending silently,
+		// which a background run reports as "stopped without saying why".
+		if needsFinalReply(len(toolCalls), text, iteration, askedForReply) {
+			askedForReply = true
+			history = append(history, codeMessage{Role: "user", Content: finalReplyNudge})
 			continue
 		}
 
@@ -2367,6 +2376,16 @@ func buildCodeRequest(chatID, model, toolSchemas string, history []codeMessage, 
 // the model returned nothing usable (emptyResponseFallback there).
 const routerEmptyReply = "I wasn't able to put together an answer for that."
 
+// finalReplyNudge asks for the final reply when the model stopped with none.
+const finalReplyNudge = "You stopped without a reply. Give your final reply now: what you changed, " +
+	"or, if nothing needed changing, say so and why. Do not call more tools unless something is unfinished."
+
+// needsFinalReply reports whether to ask for a final reply: the model ended a
+// later turn with no tool calls and no text, and was not asked yet.
+func needsFinalReply(toolCalls int, text string, iteration int, asked bool) bool {
+	return toolCalls == 0 && strings.TrimSpace(text) == "" && iteration > 0 && !asked
+}
+
 func isEmptyModelReply(text string) bool {
 	return strings.HasPrefix(strings.TrimSpace(text), routerEmptyReply)
 }
@@ -2420,7 +2439,7 @@ func codeSessionModel(resolved string) string {
 // step (the earlier behaviour) changed the prompt near its start each time and
 // left the cache at almost zero.
 const (
-	keepToolResults     = 6
+	keepToolResults     = 4
 	trimToolResultsStep = 8
 	oldToolResultMax    = 600
 )

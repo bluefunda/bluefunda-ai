@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.81.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.80.3...v1.81.0) (2026-12-03)
+
+
+### Features
+
+* **cli:** ask_user tool shows a choice box ([#465](https://github.com/bluefunda/bluefunda-ai/issues/465)) ([87f5148](https://github.com/bluefunda/bluefunda-ai/commit/87f514826b7dcab7f8c8ebb2cdbc2d5590d4a315))
+* **cli:** show when a used-up rate limit resets ([#464](https://github.com/bluefunda/bluefunda-ai/issues/464)) ([8c06c8d](https://github.com/bluefunda/bluefunda-ai/commit/8c06c8df404e42123a213eeb35cd294670ac8cd8))
+
 ## [1.80.3](https://github.com/bluefunda/bluefunda-ai/compare/v1.80.2...v1.80.3) (2026-12-03)
 
 

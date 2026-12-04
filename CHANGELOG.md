@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.82.2](https://github.com/bluefunda/bluefunda-ai/compare/v1.82.1...v1.82.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **tools:** trim spaces around file paths ([#475](https://github.com/bluefunda/bluefunda-ai/issues/475)) ([bb17617](https://github.com/bluefunda/bluefunda-ai/commit/bb17617bbd6439d1c45723246a660431a917252a))
+
 ## [1.82.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.82.0...v1.82.1) (2026-12-03)
 
 

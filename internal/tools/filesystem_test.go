@@ -153,3 +153,21 @@ func TestSearchPatterns(t *testing.T) {
 		t.Error("long match line not clipped")
 	}
 }
+
+func TestConfinePath_TrimsPaddedPath(t *testing.T) {
+	root := t.TempDir()
+	want := filepath.Join(root, ".github", "ci.yml")
+	if err := os.MkdirAll(filepath.Dir(want), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(want, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := confinePath(root, " "+want+" ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved, _ := filepath.EvalSymlinks(want); got != resolved {
+		t.Errorf("confinePath(padded) = %q, want %q", got, resolved)
+	}
+}

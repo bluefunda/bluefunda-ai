@@ -1,5 +1,5 @@
 // Package requests is the BlueRequests (TRM change and release management)
-// domain shared by the breq binary and `bai requests`: the TRM BFF
+// domain behind `bai requests`: the TRM BFF
 // connection and status colouring. The dashboard lives in requests/tui and
 // the A4H session model in requests/a4h.
 package requests

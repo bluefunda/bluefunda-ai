@@ -104,7 +104,7 @@ bai init        # creates .bai/ for the current project
 | `bai plugins` | Manage plugins |
 | `bai billing` | View subscription and plans |
 | `bai abap` | SAP ABAP: systems, search, deploy, unit tests, and the ABAP agent (same as the [abaper](abaper/) CLI) |
-| `bai requests` | BlueRequests change and release management: change requests, events, A4H sessions (same as the [breq](breq/) CLI; uses your `bai login`) |
+| `bai requests` | BlueRequests change and release management: change requests, events, A4H sessions (uses your `bai login`) |
 | `bai update` | Update bai to the latest release |
 | `bai completion` | Generate shell completions (bash, zsh, fish, PowerShell) |
 
@@ -206,7 +206,7 @@ defaults:
 **Prerequisites:** Go 1.26+, `protoc` (+ `protoc-gen-go`, `protoc-gen-go-grpc`) for proto regen, [goreleaser](https://goreleaser.com/) for releases.
 
 ```bash
-make build      # build bai, bin/abaper and bin/breq
+make build      # build bai and bin/abaper
 make test       # tests with race detector
 make vet        # go vet
 make fmt        # format
@@ -217,14 +217,13 @@ make snapshot   # release snapshot via goreleaser
 ```
 cmd/bai/          bai entry point
 abaper/           abaper binary (ABAPer brand) — see abaper/AGENTS.md
-breq/             breq binary (BlueRequests) — see breq/AGENTS.md
 internal/
   auth/           OAuth2 device flow (RFC 8628)
   cmd/            Cobra command definitions
   config/         Config loader (~/.bai/config.yaml)
   grpc/           gRPC connection + interceptors
   abap/           SAP ABAP domain (bai abap, abaper)
-  requests/       BlueRequests domain (bai requests, breq)
+  requests/       BlueRequests domain (bai requests)
   tools/          Agentic tool implementations
   ui/             Output formatting + Bubble Tea TUI
 sdk/agent/        Embeddable in-process agent SDK
@@ -240,7 +239,7 @@ Releases are automated via [Release Please](https://github.com/googleapis/releas
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Security:** report vulnerabilities via [SECURITY.md](SECURITY.md)
 - **SAP / ABAP developers:** see [abaper](abaper/) — the same agent, specialized for ABAP
-- **Change and release management:** see [breq](breq/) — the BlueRequests CLI
+- **Change and release management:** `bai requests` — BlueRequests change requests, events and A4H sessions
 
 ## License
 

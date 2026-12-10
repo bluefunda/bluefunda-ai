@@ -12,7 +12,7 @@ import (
 var rpcTimeoutMs int64
 
 // newRequestsRPCCmd builds the `rpc` command tree. A constructor (not package
-// vars) because the same tree mounts under both `breq` and `bai requests`.
+// vars) so each call builds a fresh tree.
 func newRequestsRPCCmd() *cobra.Command {
 	var rpcCmd, rpcRequestCmd *cobra.Command
 	rpcCmd = &cobra.Command{

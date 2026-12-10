@@ -18,7 +18,7 @@ import (
 func TestBaiRequests_Mounted(t *testing.T) {
 	for _, path := range [][]string{
 		{"requests", "login"}, {"requests", "logout"}, {"requests", "cr", "list"},
-		{"requests", "a4h", "status"}, {"requests", "user", "info"}, {"breq", "cr", "get"},
+		{"requests", "a4h", "status"}, {"requests", "user", "info"}, {"requests", "cr", "get"},
 	} {
 		if c, _, err := rootCmd.Find(path); err != nil || c == rootCmd {
 			t.Errorf("bai %v not found", path)
@@ -28,17 +28,19 @@ func TestBaiRequests_Mounted(t *testing.T) {
 
 func TestRequestsTarget(t *testing.T) {
 	cfg := &config.Config{BFFURL: "cli.bluefunda.com:443"}
-	if got := requestsTarget(cfg); got != Breq.BFFURL {
-		t.Errorf("bai requests target = %q, want the BlueRequests BFF %q, not bai's", got, Breq.BFFURL)
+	if got := requestsTarget(cfg); got != requestsDefaultBFF {
+		t.Errorf("bai requests target = %q, want the BlueRequests BFF %q, not bai's", got, requestsDefaultBFF)
 	}
 	t.Setenv("BAI_REQUESTS_BFF", "localhost:9999")
 	if got := requestsTarget(cfg); got != "localhost:9999" {
 		t.Errorf("BAI_REQUESTS_BFF override = %q", got)
 	}
-	app.Set(Breq)
-	t.Cleanup(func() { app.Set(app.Bai) })
-	if got := requestsTarget(&config.Config{BFFURL: "trm.example.com:443"}); got != "trm.example.com:443" {
-		t.Errorf("breq target = %q, want its own configured endpoint", got)
+}
+
+func TestRequestsCommands_FreshTrees(t *testing.T) {
+	a, b := newRequestsCommands(), newRequestsCommands()
+	if a[0] == b[0] {
+		t.Error("newRequestsCommands must build new commands each call")
 	}
 }
 

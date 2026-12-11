@@ -238,12 +238,18 @@ type UsageInfo struct {
 	RPMUsed        int32
 	RPMLimit       int32
 	RPMPercent     float64
-	DailyPercent   float64
-	MonthlyPercent float64
-	InputTokens    int64
-	OutputTokens   int64
-	TotalTokens    int64
-	RetryAfter     int // seconds to wait when rate limited (future: populated by cai-bff)
+	DailyPercent   float64 // the 5-hour window (proto name predates it)
+	MonthlyPercent float64 // the weekly window
+	// Limits and usage behind the percentages, in usage units; 0 when the
+	// server doesn't report them.
+	HourlyLimit  int64
+	WeeklyLimit  int64
+	HourlyUsed   int64
+	WeeklyUsed   int64
+	InputTokens  int64
+	OutputTokens int64
+	TotalTokens  int64
+	RetryAfter   int // seconds to wait when rate limited (future: populated by cai-bff)
 }
 
 // StreamEvent is a discriminated union of all events that can arrive from a
@@ -1608,8 +1614,8 @@ func formatUsageCompact(info *UsageInfo) string {
 	}
 	windows := []window{
 		{info.RPMPercent, "rpm"},
-		{info.DailyPercent, "daily"},
-		{info.MonthlyPercent, "monthly"},
+		{info.DailyPercent, "5-hour"},
+		{info.MonthlyPercent, "weekly"},
 	}
 	best := window{}
 	for _, w := range windows {
@@ -1655,17 +1661,21 @@ func formatUsage(info *UsageInfo) string {
 
 	lines := []string{
 		"",
-		"  Usage  ·  plan: " + info.PlanType,
+		"  Usage  ·  plan: " + ui.PlanLabel(info.PlanType),
 		"  ─────────────────────────────────",
 	}
 
-	addRow := func(label string, pct float64) {
+	addRow := func(label string, pct float64, used, limit int64) {
 		displayPct := pct
 		if displayPct > 100 {
 			displayPct = 100
 		}
-		lines = append(lines, fmt.Sprintf("  %-8s [%s] %5.1f%%%s",
-			label, usageBar(pct, 10), displayPct, usageAlert(pct)))
+		amount := ""
+		if limit > 0 {
+			amount = "  " + ui.Units(used) + " / " + ui.Units(limit)
+		}
+		lines = append(lines, fmt.Sprintf("  %-8s [%s] %5.1f%%%s%s",
+			label, usageBar(pct, 10), displayPct, amount, usageAlert(pct)))
 	}
 
 	rpmDisplayPct := info.RPMPercent
@@ -1674,8 +1684,8 @@ func formatUsage(info *UsageInfo) string {
 	}
 	lines = append(lines, fmt.Sprintf("  RPM      %d/%d [%s] %5.1f%%%s",
 		info.RPMUsed, info.RPMLimit, usageBar(info.RPMPercent, 10), rpmDisplayPct, usageAlert(info.RPMPercent)))
-	addRow("Daily", info.DailyPercent)
-	addRow("Monthly", info.MonthlyPercent)
+	addRow("5-hour", info.DailyPercent, info.HourlyUsed, info.HourlyLimit)
+	addRow("Weekly", info.MonthlyPercent, info.WeeklyUsed, info.WeeklyLimit)
 
 	if info.RetryAfter > 0 {
 		s := info.RetryAfter
@@ -1697,7 +1707,14 @@ func formatUsage(info *UsageInfo) string {
 		default:
 			retryStr = fmt.Sprintf("%ds", s)
 		}
-		lines = append(lines, fmt.Sprintf("  ✗ Rate limited — retry in %s", retryStr))
+		switch {
+		case info.MonthlyPercent >= 100:
+			lines = append(lines, "  ✗ "+ui.LimitReachedMessage(info.PlanType, "", "weekly", retryStr))
+		case info.DailyPercent >= 100:
+			lines = append(lines, "  ✗ "+ui.LimitReachedMessage(info.PlanType, "", "5-hour", retryStr))
+		default:
+			lines = append(lines, fmt.Sprintf("  ✗ Rate limited — retry in %s", retryStr))
+		}
 	}
 
 	if info.TotalTokens > 0 {

@@ -34,6 +34,7 @@ const (
 	BFFService_QueryRateLimit_FullMethodName        = "/bff.v1.BFFService/QueryRateLimit"
 	BFFService_GetStripeSubscription_FullMethodName = "/bff.v1.BFFService/GetStripeSubscription"
 	BFFService_GetStripePlans_FullMethodName        = "/bff.v1.BFFService/GetStripePlans"
+	BFFService_GetSubscription_FullMethodName       = "/bff.v1.BFFService/GetSubscription"
 	BFFService_StartAgentRun_FullMethodName         = "/bff.v1.BFFService/StartAgentRun"
 	BFFService_ListAgentRuns_FullMethodName         = "/bff.v1.BFFService/ListAgentRuns"
 	BFFService_GetAgentRun_FullMethodName           = "/bff.v1.BFFService/GetAgentRun"
@@ -65,6 +66,9 @@ type BFFServiceClient interface {
 	// Stripe/Billing operations
 	GetStripeSubscription(ctx context.Context, in *GetStripeSubscriptionRequest, opts ...grpc.CallOption) (*GetStripeSubscriptionResponse, error)
 	GetStripePlans(ctx context.Context, in *GetStripePlansRequest, opts ...grpc.CallOption) (*GetStripePlansResponse, error)
+	// The caller's effective plan and where it comes from (store or
+	// organization), as GET /api/v1/subscription returns it.
+	GetSubscription(ctx context.Context, in *GetSubscriptionRequest, opts ...grpc.CallOption) (*GetSubscriptionResponse, error)
 	// Background agent runs (bai agent run): an agent changes one or more
 	// repos on the agents node and opens a pull request per repo. Always
 	// authenticated, whatever grpc_auth.mode says (see StrictRPCs).
@@ -241,6 +245,16 @@ func (c *bFFServiceClient) GetStripePlans(ctx context.Context, in *GetStripePlan
 	return out, nil
 }
 
+func (c *bFFServiceClient) GetSubscription(ctx context.Context, in *GetSubscriptionRequest, opts ...grpc.CallOption) (*GetSubscriptionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSubscriptionResponse)
+	err := c.cc.Invoke(ctx, BFFService_GetSubscription_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *bFFServiceClient) StartAgentRun(ctx context.Context, in *StartAgentRunRequest, opts ...grpc.CallOption) (*StartAgentRunResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(StartAgentRunResponse)
@@ -306,6 +320,9 @@ type BFFServiceServer interface {
 	// Stripe/Billing operations
 	GetStripeSubscription(context.Context, *GetStripeSubscriptionRequest) (*GetStripeSubscriptionResponse, error)
 	GetStripePlans(context.Context, *GetStripePlansRequest) (*GetStripePlansResponse, error)
+	// The caller's effective plan and where it comes from (store or
+	// organization), as GET /api/v1/subscription returns it.
+	GetSubscription(context.Context, *GetSubscriptionRequest) (*GetSubscriptionResponse, error)
 	// Background agent runs (bai agent run): an agent changes one or more
 	// repos on the agents node and opens a pull request per repo. Always
 	// authenticated, whatever grpc_auth.mode says (see StrictRPCs).
@@ -367,6 +384,9 @@ func (UnimplementedBFFServiceServer) GetStripeSubscription(context.Context, *Get
 }
 func (UnimplementedBFFServiceServer) GetStripePlans(context.Context, *GetStripePlansRequest) (*GetStripePlansResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetStripePlans not implemented")
+}
+func (UnimplementedBFFServiceServer) GetSubscription(context.Context, *GetSubscriptionRequest) (*GetSubscriptionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSubscription not implemented")
 }
 func (UnimplementedBFFServiceServer) StartAgentRun(context.Context, *StartAgentRunRequest) (*StartAgentRunResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartAgentRun not implemented")
@@ -664,6 +684,24 @@ func _BFFService_GetStripePlans_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _BFFService_GetSubscription_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSubscriptionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BFFServiceServer).GetSubscription(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: BFFService_GetSubscription_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BFFServiceServer).GetSubscription(ctx, req.(*GetSubscriptionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _BFFService_StartAgentRun_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(StartAgentRunRequest)
 	if err := dec(in); err != nil {
@@ -798,6 +836,10 @@ var BFFService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetStripePlans",
 			Handler:    _BFFService_GetStripePlans_Handler,
+		},
+		{
+			MethodName: "GetSubscription",
+			Handler:    _BFFService_GetSubscription_Handler,
 		},
 		{
 			MethodName: "StartAgentRun",

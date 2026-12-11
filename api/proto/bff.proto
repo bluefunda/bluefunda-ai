@@ -28,6 +28,9 @@ service BFFService {
   // Stripe/Billing operations
   rpc GetStripeSubscription(GetStripeSubscriptionRequest) returns (GetStripeSubscriptionResponse);
   rpc GetStripePlans(GetStripePlansRequest) returns (GetStripePlansResponse);
+  // The caller's effective plan and where it comes from (store or
+  // organization), as GET /api/v1/subscription returns it.
+  rpc GetSubscription(GetSubscriptionRequest) returns (GetSubscriptionResponse);
 
   // Background agent runs (bai agent run): an agent changes one or more
   // repos on the agents node and opens a pull request per repo. Always
@@ -242,6 +245,16 @@ message UserLimitStats {
   double rpm_percentage = 5;
   int32 rpm_used = 6;
   int32 rpm_limit = 7;
+  // Since the 5-hour/weekly limits, daily_percentage carries the 5-hour
+  // window and monthly_percentage the weekly one. The fields below give the
+  // limits behind them, in usage units, for plan_type.
+  int64 hourly_tokens_limit = 8;   // per 5-hour window
+  int64 weekly_tokens_limit = 9;
+  int64 hourly_tokens_used = 10;
+  int64 weekly_tokens_used = 11;
+  // Seconds until the 5-hour window resets (the response's reset_at follows
+  // whichever window is primary or exceeded, usually the weekly one).
+  int64 hourly_reset_seconds = 12;
 }
 
 message TokenUsage {
@@ -264,6 +277,29 @@ message GetChatContextRequest {
 
 message GetChatContextResponse {
   repeated ChatMessage messages = 1;
+}
+
+// Effective plan messages
+message GetSubscriptionRequest {}
+
+// A store subscription the user holds themselves.
+message StoreSubscription {
+  bool active = 1;   // stripe.has_subscription / apple.registered / google.registered
+  string plan = 2;
+  string status = 3;
+}
+
+message GetSubscriptionResponse {
+  // Effective plan: free, pro, org, enterprise...
+  string plan = 1;
+  // Where the plan comes from: "org" when the caller's organization
+  // provides it, otherwise the store or "" for free.
+  string source = 2;
+  bool is_pro = 3;
+  // The caller's own store subscriptions, independent of source.
+  StoreSubscription stripe = 4;
+  StoreSubscription apple = 5;
+  StoreSubscription google = 6;
 }
 
 // Stripe subscription messages

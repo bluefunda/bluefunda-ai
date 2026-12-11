@@ -840,26 +840,7 @@ func runAgenticSession(args []string) error {
 			if err != nil {
 				return nil, err
 			}
-			info := &tui.UsageInfo{}
-			if s := resp.GetUserStats(); s != nil {
-				info.PlanType = s.GetPlanType()
-				info.RPMUsed = s.GetRpmUsed()
-				info.RPMLimit = s.GetRpmLimit()
-				info.RPMPercent = s.GetRpmPercentage()
-				info.DailyPercent = s.GetDailyPercentage()
-				info.MonthlyPercent = s.GetMonthlyPercentage()
-			}
-			if u := resp.GetTokenUsage(); u != nil {
-				info.InputTokens = int64(u.GetInputTokens())
-				info.OutputTokens = int64(u.GetOutputTokens())
-				info.TotalTokens = int64(u.GetTotalTokens())
-			}
-			if resetAt := resp.GetResetAt(); resetAt > 0 {
-				if secs := int(time.Until(time.Unix(resetAt, 0)).Seconds()); secs > 0 {
-					info.RetryAfter = secs
-				}
-			}
-			return info, nil
+			return usageInfo(resp, time.Now()), nil
 		},
 		ListModelsFn: func() ([]tui.ModelInfo, error) {
 			ctx, cancel := caigrpc.ContextWithTimeout()

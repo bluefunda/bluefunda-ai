@@ -29,7 +29,8 @@ var tierRank = map[string]int{
 	"":           0,
 	"free":       0,
 	"pro":        1,
-	"enterprise": 2,
+	"org":        2, // provided by the user's organization, above pro
+	"enterprise": 3,
 }
 
 // TipState is the per-tip bookkeeping Eligibility reads. Phase 4 owns

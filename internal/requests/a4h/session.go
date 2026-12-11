@@ -1,4 +1,4 @@
-// Package a4h holds what the `breq a4h` commands and the watch screen share:
+// Package a4h holds what the `bai requests a4h` commands and the watch screen share:
 // the session states reported by the A4H session API, the startup steps, how
 // often to poll, and how to present a session.
 package a4h

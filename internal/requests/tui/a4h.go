@@ -211,7 +211,7 @@ func (m a4hModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // a4hErrText is what the screen says when a call failed.
 func a4hErrText(err error) string {
 	if trmgrpc.IsAuthError(err) {
-		return "Your sign-in has expired. Quit and run 'breq login', then reopen this screen."
+		return "Your sign-in has expired. Quit and run 'bai login', then reopen this screen."
 	}
 	switch status.Code(err) {
 	case codes.NotFound:

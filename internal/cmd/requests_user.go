@@ -15,7 +15,7 @@ func boolStr(b bool) string {
 }
 
 // newRequestsUserCmd builds the `user` command tree. A constructor (not package
-// vars) because the same tree mounts under both `breq` and `bai requests`.
+// vars) so each call builds a fresh tree.
 func newRequestsUserCmd() *cobra.Command {
 	var userCmd, userInfoCmd *cobra.Command
 	userCmd = &cobra.Command{

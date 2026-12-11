@@ -131,7 +131,7 @@ func (w *a4hWaiter) untilReady(s *trmpb.A4HSession, timeout time.Duration) (*trm
 			return s, fmt.Errorf("the session ended before SAP was ready (state: %s)", s.GetState())
 		}
 		if !w.now().Before(deadline) {
-			return s, fmt.Errorf("SAP was not ready after %s; check 'breq a4h status'", timeout)
+			return s, fmt.Errorf("SAP was not ready after %s; check 'bai requests a4h status'", timeout)
 		}
 		w.sleep(a4h.PollInterval(s.GetState()))
 
@@ -179,7 +179,7 @@ func confirm(in io.Reader, out io.Writer, prompt string) (bool, error) {
 // ─── a4h watch ───────────────────────────────────────────────────────────────
 
 // newRequestsA4HCmd builds the `a4h` command tree. A constructor (not package
-// vars) because the same tree mounts under both `breq` and `bai requests`.
+// vars) so each call builds a fresh tree.
 func newRequestsA4HCmd() *cobra.Command {
 	var a4hCmd, a4hStatusCmd, a4hStartCmd, a4hExtendCmd, a4hTerminateCmd, a4hWatchCmd *cobra.Command
 	a4hCmd = &cobra.Command{
@@ -218,7 +218,7 @@ func newRequestsA4HCmd() *cobra.Command {
 		Short: "Start a session, or show the one already running",
 		Long: `Start your SAP ABAP trial system. If you already have a session it is returned
 	unchanged. Startup takes about four minutes; use --wait to follow it until SAP
-	is ready, or 'breq a4h watch' for a live screen.`,
+	is ready, or 'bai requests a4h watch' for a live screen.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			conn, cfg, err := requestsConn()
@@ -253,7 +253,7 @@ func newRequestsA4HCmd() *cobra.Command {
 
 			printSession(p, s)
 			if !a4hStartWait && a4h.IsStarting(s.GetState()) {
-				p.Info("Starting. Follow it with 'breq a4h watch' or check 'breq a4h status'.")
+				p.Info("Starting. Follow it with 'bai requests a4h watch' or check 'bai requests a4h status'.")
 			}
 			return nil
 		},

@@ -74,7 +74,7 @@ func TestClientUsesServerWirePaths(t *testing.T) {
 }
 
 // bai's BFF proto and the TRM proto are linked into the same binaries
-// (bai requests, breq). Referencing both here makes this test binary
+// (bai, via bai requests). Referencing both here makes this test binary
 // register both; a descriptor conflict would panic at init.
 func TestBothBFFProtosCoexist(t *testing.T) {
 	bai := (&baipb.ChatRequest{}).ProtoReflect().Descriptor().FullName()

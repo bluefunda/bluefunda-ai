@@ -64,7 +64,7 @@ var crCommentUpdateMsg string
 // ─── init ────────────────────────────────────────────────────────────────────
 
 // newRequestsCRCmd builds the `cr` command tree. A constructor (not package
-// vars) because the same tree mounts under both `breq` and `bai requests`.
+// vars) so each call builds a fresh tree.
 func newRequestsCRCmd() *cobra.Command {
 	var crCmd, crListCmd, crGetCmd, crCreateCmd, crUpdateCmd, crDeleteCmd, crStageCmd, crCommentCmd, crCommentListCmd, crCommentAddCmd, crCommentUpdateCmd, crCommentDeleteCmd, crWatchCmd *cobra.Command
 	crCmd = &cobra.Command{

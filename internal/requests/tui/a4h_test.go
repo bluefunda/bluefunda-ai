@@ -242,7 +242,7 @@ func TestExpiredSignInTellsTheUserToLogInAgain(t *testing.T) {
 
 	next, _ := m.Update(m.fetch()())
 
-	if !strings.Contains(next.(a4hModel).View(), "breq login") {
+	if !strings.Contains(next.(a4hModel).View(), "bai login") {
 		t.Fatalf("view = %q", next.(a4hModel).View())
 	}
 }

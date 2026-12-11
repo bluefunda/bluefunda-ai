@@ -4,9 +4,9 @@ Instructions for AI coding agents working on bluefunda-ai.
 
 ## Project Overview
 
-Go CLIs for the BlueFunda AI platform: `bai`, `abaper` (the ABAPer brand, built from the same core — see `abaper/AGENTS.md`), and `breq` (BlueRequests change and release management — see `breq/AGENTS.md`). Uses Cobra for commands, gRPC for backend communication with a BFF service, and OAuth2 device flow (Keycloak) for authentication.
+Go CLIs for the BlueFunda AI platform: `bai` and `abaper` (the ABAPer brand, built from the same core — see `abaper/AGENTS.md`). BlueRequests change and release management lives under `bai requests`. Uses Cobra for commands, gRPC for backend communication with a BFF service, and OAuth2 device flow (Keycloak) for authentication.
 
-Binary names: `bai` (`cmd/bai`), `abaper` (`abaper/cmd/abaper`, built to `bin/abaper`), `breq` (`breq/cmd/breq`, built to `bin/breq`)
+Binary names: `bai` (`cmd/bai`), `abaper` (`abaper/cmd/abaper`, built to `bin/abaper`)
 Module: `github.com/bluefunda/bluefunda-ai`
 Config location: `~/.bai/config.yaml`
 
@@ -45,7 +45,7 @@ cmd/bai/main.go             # Entry point (delegates to internal/cmd.Execute)
 api/proto/
   bff.proto                  # Source-of-truth service definition (DO NOT hand-edit generated files)
   bff/                       # Generated Go code (bff.pb.go, bff_grpc.pb.go)
-  trm/                       # TRM (BlueRequests) BFF proto + generated client for breq / bai requests
+  trm/                       # TRM (BlueRequests) BFF proto + generated client for bai requests
 internal/
   cmd/                       # Cobra command tree and CLI logic
     root.go                  # Root command, global flags, loadConfig(), outputFormat()

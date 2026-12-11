@@ -14,7 +14,7 @@ import (
 )
 
 // newRequestsEventsCmd builds the `events` command tree. A constructor (not package
-// vars) because the same tree mounts under both `breq` and `bai requests`.
+// vars) so each call builds a fresh tree.
 func newRequestsEventsCmd() *cobra.Command {
 	var eventsCmd, eventsSubscribeCmd, eventsPublishCmd *cobra.Command
 	eventsCmd = &cobra.Command{

@@ -75,9 +75,9 @@ func runRateLimit(cmd *cobra.Command, args []string) error {
 	}
 
 	if stats := resp.GetUserStats(); stats != nil {
-		rows = append(rows, []string{"Plan", stats.GetPlanType()})
+		rows = append(rows, []string{"Plan", ui.PlanLabel(stats.GetPlanType())})
 
-		addUsageRow := func(label string, pct float64) {
+		addUsageRow := func(label string, pct float64, used, limit int64) {
 			bar := usageBarASCII(pct, 10)
 			alert := ""
 			switch {
@@ -93,14 +93,19 @@ func runRateLimit(cmd *cobra.Command, args []string) error {
 			case pct >= 50:
 				alert = " ◆ 50%"
 			}
-			rows = append(rows, []string{label, fmt.Sprintf("[%s] %.1f%%%s", bar, pct, alert)})
+			amount := ""
+			if limit > 0 {
+				amount = fmt.Sprintf(" %s / %s", ui.Units(used), ui.Units(limit))
+			}
+			rows = append(rows, []string{label, fmt.Sprintf("[%s] %.1f%%%s%s", bar, pct, amount, alert)})
 		}
 
 		rpmPct := stats.GetRpmPercentage()
 		rpmBar := usageBarASCII(rpmPct, 10)
 		rows = append(rows, []string{"RPM", fmt.Sprintf("%d/%d [%s] %.1f%%", stats.GetRpmUsed(), stats.GetRpmLimit(), rpmBar, rpmPct)})
-		addUsageRow("5-hour", stats.GetDailyPercentage())   // proto still names the 5-hour window "daily"
-		addUsageRow("Weekly", stats.GetMonthlyPercentage()) // and the weekly window "monthly"
+		// The proto still names the 5-hour window "daily" and the weekly one "monthly".
+		addUsageRow("5-hour", stats.GetDailyPercentage(), stats.GetHourlyTokensUsed(), stats.GetHourlyTokensLimit())
+		addUsageRow("Weekly", stats.GetMonthlyPercentage(), stats.GetWeeklyTokensUsed(), stats.GetWeeklyTokensLimit())
 	}
 
 	if usage := resp.GetTokenUsage(); usage != nil {

@@ -77,6 +77,21 @@ func TestEligible_TierGate(t *testing.T) {
 	if !Eligible(tip, TipState{}, ctx) {
 		t.Fatal("expected eligible: tier exceeds gate")
 	}
+
+	ctx.Tier = "org"
+	if !Eligible(tip, TipState{}, ctx) {
+		t.Fatal("expected eligible: org is above pro")
+	}
+
+	tip.MinTier = "org"
+	ctx.Tier = "pro"
+	if Eligible(tip, TipState{}, ctx) {
+		t.Fatal("expected ineligible: pro below an org gate")
+	}
+	ctx.Tier = "enterprise"
+	if !Eligible(tip, TipState{}, ctx) {
+		t.Fatal("expected eligible: enterprise above org")
+	}
 }
 
 func TestEligible_Dismissal(t *testing.T) {

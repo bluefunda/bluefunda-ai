@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.83.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.83.0...v1.83.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* ship binaries built with Go 1.26.12 ([#489](https://github.com/bluefunda/bluefunda-ai/issues/489)) ([b61c43d](https://github.com/bluefunda/bluefunda-ai/commit/b61c43d71d31e7848c8c97dde705e684f50b07ea))
+
 ## [1.83.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.82.2...v1.83.0) (2026-12-11)
 
 

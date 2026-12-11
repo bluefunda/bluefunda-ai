@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.85.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.84.0...v1.85.0) (2026-12-11)
+
+
+### Features
+
+* **billing:** show the Org plan, its source and real limits ([#493](https://github.com/bluefunda/bluefunda-ai/issues/493)) ([d8952f0](https://github.com/bluefunda/bluefunda-ai/commit/d8952f0cca5139cad04296a0931574849b28d711))
+
 ## [1.84.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.83.1...v1.84.0) (2026-12-11)
 
 

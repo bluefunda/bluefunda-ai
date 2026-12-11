@@ -66,6 +66,7 @@ func newRequestsCommands() []*cobra.Command {
 		newRequestsUserCmd(),
 		newRequestsA4HCmd(),
 		newRequestsHealthCmd(),
+		newRequestsMCPCmd(),
 	}
 }
 

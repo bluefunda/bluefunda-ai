@@ -104,11 +104,27 @@ bai init        # creates .bai/ for the current project
 | `bai plugins` | Manage plugins |
 | `bai billing` | View subscription and plans |
 | `bai abap` | SAP ABAP: systems, search, deploy, unit tests, and the ABAP agent (same as the [abaper](abaper/) CLI) |
-| `bai requests` | BlueRequests change and release management: change requests, events, A4H sessions (uses your `bai login`) |
+| `bai requests` | BlueRequests change and release management: change requests, events, A4H sessions, and an MCP server for Claude Code (`bai requests mcp`); uses your `bai login` |
 | `bai update` | Update bai to the latest release |
 | `bai completion` | Generate shell completions (bash, zsh, fish, PowerShell) |
 
 Useful flags: `--model`, `--fast`, `--think`, `--auto`, `--auto-apply`, `--max-turns`, `--max-budget-usd`, `--dir`, `--worktree`, `-c`/`--continue`, `--resume`, `--print`, `--no-tools`, `-o/--output {table,json,quiet}`.
+
+### BlueRequests in Claude Code (MCP)
+
+`bai requests mcp` runs BlueRequests as an MCP server over stdio, acting as the user signed in with `bai login`.
+It needs nothing else running locally:
+
+```bash
+bai login
+claude mcp add bluerequests -- bai requests mcp
+```
+
+Tools: `list_change_requests`, `get_change_request`, `create_change_request`, `update_change_request`,
+`set_change_request_stage`, `list_comments`, `add_comment`, `update_comment`, `get_current_user`, and
+`a4h_session_status` / `_start` / `_extend`. Tools that remove data (`delete_change_request`, `delete_comment`,
+`a4h_session_terminate`) are only offered with `--allow-delete`:
+`claude mcp add bluerequests -- bai requests mcp --allow-delete`.
 
 ---
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.83.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.82.2...v1.83.0) (2026-12-11)
+
+
+### Features
+
+* **requests:** retire the breq binary; BlueRequests stays as bai requests ([#483](https://github.com/bluefunda/bluefunda-ai/issues/483)) ([a62b75a](https://github.com/bluefunda/bluefunda-ai/commit/a62b75aa27d19b061b1681d0dfe5a99cae03093e))
+
 ## [1.82.2](https://github.com/bluefunda/bluefunda-ai/compare/v1.82.1...v1.82.2) (2026-12-04)
 
 

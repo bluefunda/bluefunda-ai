@@ -63,7 +63,7 @@ internal/
   app/
     app.go                   # Product identity (bai vs abaper): config dir, env prefix, client ID, brand
   abap/                      # SAP ABAP domain: gateway client, SAP systems, ABAP tool pack, verify gate, slash cmds
-  requests/                  # BlueRequests (TRM) domain: TRM connection, A4H sessions (a4h/), dashboard (tui/)
+  requests/                  # BlueRequests (TRM) domain: TRM connection, A4H sessions (a4h/), dashboard (tui/), MCP server (mcpserver/, `bai requests mcp`)
   grpc/
     conn.go                  # gRPC connection, TLS auto-detect, auth interceptors
     conn_test.go             # Transport tests
@@ -221,7 +221,7 @@ Keep direct dependencies minimal. The core ones:
 - `github.com/google/uuid` — UUID generation
 - `gopkg.in/yaml.v3` — Config file parsing
 
-abaper's SAP layer adds `go.uber.org/zap` (ADT client / REST server logging) and `github.com/tliron/glsp` + `github.com/tliron/commonlog` (language server).
+`bai requests mcp` adds `github.com/modelcontextprotocol/go-sdk` (MCP server; the same SDK abaper-mcp uses). abaper's SAP layer adds `go.uber.org/zap` (ADT client / REST server logging) and `github.com/tliron/glsp` + `github.com/tliron/commonlog` (language server).
 
 Do not add dependencies without clear justification. Run `make tidy` after any change to `go.mod`.
 

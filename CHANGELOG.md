@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.84.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.83.1...v1.84.0) (2026-12-11)
+
+
+### Features
+
+* **requests:** add BlueRequests MCP server (bai requests mcp) ([#491](https://github.com/bluefunda/bluefunda-ai/issues/491)) ([c735c00](https://github.com/bluefunda/bluefunda-ai/commit/c735c00e76747a04a15096cfbb43eb12b9f871d6))
+
 ## [1.83.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.83.0...v1.83.1) (2026-12-11)
 
 

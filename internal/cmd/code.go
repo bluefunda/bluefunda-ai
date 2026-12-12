@@ -838,7 +838,7 @@ func runAgenticSession(args []string) error {
 			if err != nil {
 				return "", err
 			}
-			out = tools.CapOutput(out, tools.MaxOutputChars)
+			out = tools.CapToolResult("bash", out)
 			pendingMu.Lock()
 			pendingShell = append(pendingShell, shellContext(command, out))
 			pendingMu.Unlock()
@@ -2372,7 +2372,7 @@ func executeWithApprovalTUI(
 	if execErr != nil {
 		return "Error: " + tools.CapOutput(execErr.Error(), tools.MaxOutputChars), execErr
 	}
-	return tools.CapOutput(result, tools.MaxOutputChars), nil
+	return tools.CapToolResult(tc.Name, result), nil
 }
 
 // reportNotRun tells the UI a tool call ended without running, so its row

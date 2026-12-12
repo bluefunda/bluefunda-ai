@@ -129,7 +129,7 @@ func TestHistoryLoadSkipsCorruptLines(t *testing.T) {
 	_ = store.append("good")
 	f, _ := os.OpenFile(store.historyPath, os.O_APPEND|os.O_WRONLY, 0o600)
 	_, _ = f.WriteString("{not json\n")
-	f.Close()
+	_ = f.Close()
 	_ = store.append("also good")
 	h, err := store.load()
 	if err != nil || strings.Join(h, "|") != "good|also good" {

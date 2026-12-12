@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.90.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.89.0...v1.90.0) (2026-12-12)
+
+
+### Features
+
+* **release:** publish bai and abaper to a Scoop bucket for Windows ([#510](https://github.com/bluefunda/bluefunda-ai/issues/510)) ([2a18ecd](https://github.com/bluefunda/bluefunda-ai/commit/2a18ecd99eaec1124d52bf8c80745c91429362e3))
+
 ## [1.89.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.88.1...v1.89.0) (2026-12-12)
 
 

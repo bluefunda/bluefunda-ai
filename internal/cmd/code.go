@@ -2331,6 +2331,10 @@ func executeWithApprovalTUI(
 	if len(summary) > 80 {
 		summary = summary[:77] + "..."
 	}
+	diff := ""
+	if execErr == nil && tui.IsEditTool(tc.Name) {
+		diff = tui.ResultDiff(result)
+	}
 	ch <- tui.StreamEvent{
 		Kind:       "tool_exec",
 		ToolID:     tc.ID,
@@ -2338,6 +2342,7 @@ func executeWithApprovalTUI(
 		Status:     status,
 		DurationMs: elapsed.Milliseconds(),
 		Summary:    summary,
+		Diff:       diff,
 	}
 
 	if execErr != nil {

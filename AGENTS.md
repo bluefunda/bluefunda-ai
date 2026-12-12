@@ -209,7 +209,7 @@ Fully automated — do NOT manually tag or create releases:
 
 ### CI/CD secrets (this repo)
 - `GH_PAT` — GitHub PAT for private module access (org-wide)
-- `HOMEBREW_TAP_TOKEN` — Token for patching Homebrew tap with private asset URLs
+- `HOMEBREW_TAP_TOKEN` — Token GoReleaser uses to publish to the Homebrew tap (`bluefunda/homebrew-tap`) and the Scoop bucket (`bluefunda/scoop-bucket`); it needs write access to both
 
 ## Dependencies
 

@@ -11,6 +11,7 @@ builds:
     goos:
       - darwin
       - linux
+      - windows
     goarch:
       - amd64
       - arm64
@@ -48,6 +49,9 @@ archives:
       - zip
     format_overrides:
       - goos: darwin
+        formats:
+          - zip
+      - goos: windows
         formats:
           - zip
       - goos: linux
@@ -161,6 +165,36 @@ homebrew_casks:
       owner: bluefunda
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+
+# Scoop (Windows), alongside brew and the Linux packages: both CLIs, in
+# bluefunda/scoop-bucket. Uses the tap token, which the shared release
+# workflow already passes to GoReleaser.
+#   scoop bucket add bluefunda https://github.com/bluefunda/scoop-bucket
+#   scoop install bluefunda/bai bluefunda/abaper
+scoops:
+  - name: bai
+    ids:
+      - bai
+    homepage: https://github.com/bluefunda/bluefunda-ai
+    description: CLI for BlueFunda AI — context-aware AI agents for SAP operations
+    license: Apache-2.0
+    directory: bucket
+    repository:
+      owner: bluefunda
+      name: scoop-bucket
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+  - name: abaper
+    ids:
+      - abaper
+    homepage: https://github.com/bluefunda/bluefunda-ai
+    description: CLI for the ABAPer platform — AI pair programmer for SAP ABAP developers
+    license: Apache-2.0
+    directory: bucket
+    repository:
+      owner: bluefunda
+      name: scoop-bucket
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+
 checksum:
   name_template: "checksums.txt"
   algorithm: sha256

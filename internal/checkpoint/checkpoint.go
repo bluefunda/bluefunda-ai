@@ -8,7 +8,9 @@
 //     recorded as a git tree in a private git directory (see snapshotter),
 //     so changes made by any means — edit tools, shell commands,
 //     formatters, code generators — can be undone. Ignored files are left
-//     out, as from `git status`. The user's repository is never touched.
+//     out, as from `git status`, and so are files over MaxFileBytes (a
+//     restore never removes one of those). The user's repository is never
+//     touched.
 //   - Backups: before an edit tool first changes a file during a turn, the
 //     file's previous contents (or the fact that it did not exist) are
 //     kept in memory. These cover files the snapshot does not: ignored

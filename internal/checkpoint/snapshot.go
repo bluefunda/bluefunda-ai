@@ -32,6 +32,10 @@ const gitlinkMode = "160000"
 type snapshotter struct {
 	root   string // the work tree: the session's repository top level
 	gitDir string // private, removed by Close
+	// tooLarge records, per tree, the paths left out of it for being over
+	// MaxFileBytes. Such a path existed when the tree was taken, so a
+	// restore must not treat it as created since and remove it.
+	tooLarge map[string]map[string]bool
 }
 
 // newSnapshotter starts snapshots of the git work tree containing dir,
@@ -63,7 +67,7 @@ func newSnapshotter(dir, base string) (*snapshotter, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &snapshotter{root: root, gitDir: gitDir}
+	s := &snapshotter{root: root, gitDir: gitDir, tooLarge: map[string]map[string]bool{}}
 	if _, err := s.git(context.Background(), nil, "init", "-q"); err != nil {
 		s.Close()
 		return nil, err
@@ -158,18 +162,78 @@ func (s *snapshotter) gitIn(ctx context.Context, extraEnv []string, stdin []byte
 }
 
 // capture records the work tree as it is now (what `git status` would
-// see, ignored files left out) and returns the tree's hash.
+// see, ignored files left out) and returns the tree's hash. Files over
+// MaxFileBytes are left out too, so a large untracked file (a dataset, a
+// build artifact) is not copied into the snapshot directory on every turn.
 func (s *snapshotter) capture() (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), CaptureTimeout)
 	defer cancel()
-	if _, err := s.git(ctx, nil, "add", "-A", "--", "."); err != nil {
+	large, err := s.largeFiles(ctx)
+	if err != nil {
+		return "", err
+	}
+	pathspec := []string{"."}
+	if len(large) > 0 {
+		// Drop any earlier, smaller version from the snapshot index; the
+		// exclude below only keeps add from picking the file up again.
+		stdin := []byte(strings.Join(large, "\x00") + "\x00")
+		if _, err := s.gitIn(ctx, []string{"GIT_LITERAL_PATHSPECS=1"}, stdin,
+			"rm", "--cached", "-f", "-q", "--ignore-unmatch", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+			return "", err
+		}
+		for _, p := range large {
+			pathspec = append(pathspec, ":(exclude,literal)"+p)
+		}
+	}
+	stdin := []byte(strings.Join(pathspec, "\x00") + "\x00")
+	if _, err := s.gitIn(ctx, nil, stdin, "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
 		return "", err
 	}
 	out, err := s.git(ctx, nil, "write-tree")
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(string(out)), nil
+	tree := strings.TrimSpace(string(out))
+	if len(large) > 0 {
+		set := s.tooLarge[tree]
+		if set == nil {
+			set = map[string]bool{}
+			s.tooLarge[tree] = set
+		}
+		for _, p := range large {
+			set[p] = true
+		}
+	}
+	return tree, nil
+}
+
+// largeFiles lists the files `add -A` would record (untracked and not
+// ignored, or changed since the last capture) that are over MaxFileBytes,
+// relative to the root.
+func (s *snapshotter) largeFiles(ctx context.Context) ([]string, error) {
+	out, err := s.git(ctx, nil, "ls-files", "-z", "--others", "--modified", "--exclude-standard")
+	if err != nil {
+		return nil, err
+	}
+	var large []string
+	seen := map[string]bool{}
+	for _, p := range strings.Split(string(out), "\x00") {
+		if p == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		if info, err := os.Lstat(s.abs(p)); err == nil && info.Mode().IsRegular() && info.Size() > MaxFileBytes {
+			large = append(large, p)
+		}
+	}
+	return large, nil
+}
+
+// keep reports whether a change between tree and now must be left alone:
+// a nested repository, or a file that tree left out for being too large
+// (it existed then, so it is not a file created since).
+func (s *snapshotter) keep(tree string, c change) bool {
+	return c.gitlink || (!c.inSnap && s.tooLarge[tree][c.path])
 }
 
 // change is one path that differs between a snapshot and now.
@@ -210,7 +274,7 @@ func (s *snapshotter) changedSince(tree, now string) ([]string, error) {
 	}
 	var paths []string
 	for _, c := range changes {
-		if !c.gitlink {
+		if !s.keep(tree, c) {
 			paths = append(paths, s.abs(c.path))
 		}
 	}
@@ -237,7 +301,7 @@ func (s *snapshotter) restore(tree string) ([]string, error) {
 	var errs []error
 	for _, c := range changes {
 		switch {
-		case c.gitlink:
+		case s.keep(tree, c):
 		case c.inSnap:
 			checkout = append(checkout, c.path)
 		default:

@@ -258,3 +258,67 @@ func BenchmarkCapture(b *testing.B) {
 		}
 	}
 }
+
+// dirSize is the total size of the files under dir.
+func dirSize(t *testing.T, dir string) int64 {
+	t.Helper()
+	var n int64
+	err := filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if info, err := d.Info(); err == nil && d.Type().IsRegular() {
+			n += info.Size()
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Files over MaxFileBytes stay out of the snapshot directory. A restore
+// never removes one that existed (too large) when the snapshot was taken,
+// leaves one created since alone, and still restores a file that was small
+// in the snapshot and has grown past the limit since.
+func TestSnapshotLeavesOutLargeFiles(t *testing.T) {
+	dir := gitRepo(t)
+	big := strings.Repeat("x", MaxFileBytes+1)
+	shrunk := filepath.Join(dir, "data.bin")  // large at the snapshot, small after
+	grown := filepath.Join(dir, "tracked.go") // small at the snapshot, large after
+	created := filepath.Join(dir, "dump.bin") // large, created after the snapshot
+	write(t, shrunk, big)
+
+	s, base := snapStore(t, dir)
+	s.Begin("one", "one", 0)
+	if n := dirSize(t, base); n > MaxFileBytes {
+		t.Fatalf("snapshot directory is %d bytes: the large file was copied in", n)
+	}
+	write(t, shrunk, "small now")
+	write(t, grown, big)
+	write(t, created, big)
+
+	if pts := s.Points(); len(pts) != 1 || pts[0].Files != 1 {
+		t.Fatalf("points = %+v, want only tracked.go changed", pts)
+	}
+	got, err := s.RestoreCode(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{grown}) {
+		t.Errorf("restored %q, want only %q", got, grown)
+	}
+	if read(t, grown) != "v0" {
+		t.Error("a file grown past the limit was not restored")
+	}
+	if read(t, shrunk) != "small now" {
+		t.Errorf("data.bin = %q: a file too large to snapshot was removed or changed", read(t, shrunk))
+	}
+	if read(t, created) != big {
+		t.Error("a large file created since the snapshot was removed")
+	}
+	if n := dirSize(t, base); n > MaxFileBytes {
+		t.Errorf("snapshot directory is %d bytes after restore", n)
+	}
+}

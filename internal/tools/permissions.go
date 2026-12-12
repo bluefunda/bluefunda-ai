@@ -229,13 +229,25 @@ func stripEnvPrefix(segment string, strict bool) string {
 			break
 		}
 		name := rest[:loc[1]-1]
-		// The value runs to the first unquoted blank.
+		// The value runs to the first unquoted, unescaped blank. As in the
+		// shell, a backslash escapes the next character outside quotes and
+		// inside double quotes ("a\"b" is one value); single quotes have no
+		// escapes.
 		i := loc[1]
 		var quote byte
 		for ; i < len(rest); i++ {
 			c := rest[i]
-			if quote != 0 {
-				if c == quote {
+			switch {
+			case quote == '\'':
+				if c == '\'' {
+					quote = 0
+				}
+				continue
+			case c == '\\' && i+1 < len(rest):
+				i++ // the escaped character is part of the value
+				continue
+			case quote == '"':
+				if c == '"' {
 					quote = 0
 				}
 				continue

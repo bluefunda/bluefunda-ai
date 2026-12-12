@@ -25,6 +25,11 @@ func TestStripEnvPrefix(t *testing.T) {
 		{"GIT_SSH_COMMAND=evil git push", "GIT_SSH_COMMAND=evil git push", "git push"},
 		{"GOFLAGS=$EVIL go test", "GOFLAGS=$EVIL go test", "go test"},
 		{"A=1 PATH=/x go test", "A=1 PATH=/x go test", "go test"},
+		// Backslash escapes: an escaped quote or blank doesn't end the value
+		// (literal text, so strict mode strips it too).
+		{`FOO="a\"b c" go test`, "go test", "go test"},
+		{`FOO=a\ b go test`, "go test", "go test"},
+		{`FOO='a\' go test`, "go test", "go test"},
 		// ...and an assignment with no command after it is not a command.
 		{"GOWORK=off", "GOWORK=off", "GOWORK=off"},
 		{"echo A=1", "echo A=1", "echo A=1"},
@@ -69,6 +74,8 @@ func TestPermissions_EnvPrefixedCommands(t *testing.T) {
 		"FOO=1 git push --force origin main",
 		"cd repo && GIT_TRACE=1 git push -f",
 		"A=1 B=2 git reset --hard HEAD~1",
+		`FOO="a\" b" git push --force origin main`, // escaped quote in the value
+		`FOO=a\ b git push -f`,                     // escaped blank in the value
 	} {
 		if got := CheckPermissions(allow, deny, "bash", bashArgs(cmd)); got != PermitDeny {
 			t.Errorf("%q: got %v, want denied", cmd, got)

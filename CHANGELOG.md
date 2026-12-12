@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.85.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.85.0...v1.85.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **security:** limit subagent nesting depth ([#495](https://github.com/bluefunda/bluefunda-ai/issues/495)) ([ca4ae06](https://github.com/bluefunda/bluefunda-ai/commit/ca4ae0615f95c23fc5400399160135c2d8823589))
+
 ## [1.85.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.84.0...v1.85.0) (2026-12-11)
 
 

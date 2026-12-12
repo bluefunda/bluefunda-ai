@@ -2,6 +2,7 @@ package tools
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 )
 
@@ -64,7 +65,9 @@ func bashSegmentMatches(pattern, toolName, argumentsJSON string) bool {
 	}
 	segs, _ := ShellSegments(ExtractPrimaryArg(toolName, argumentsJSON))
 	for _, s := range segs {
-		if globMatch(glob, s) {
+		// With leading assignments stripped too, so "FOO=1 git push -f"
+		// can't step around a "bash:git push -f*" deny rule.
+		if globMatch(glob, s) || globMatch(glob, stripEnvPrefix(s, false)) {
 			return true
 		}
 	}
@@ -98,9 +101,13 @@ func bashAllowedByRules(allow []string, argumentsJSON string) bool {
 		if segmentReadOnly(s) {
 			continue
 		}
+		// "GOWORK=off go test ./..." is matched by "bash:go *" when its
+		// assignments can't change what the command runs (see
+		// stripEnvPrefix).
+		bare := stripEnvPrefix(s, true)
 		matched := false
 		for _, g := range globs {
-			if globMatch(g, s) {
+			if globMatch(g, s) || (bare != s && globMatch(g, bare)) {
 				matched = true
 				break
 			}
@@ -197,4 +204,59 @@ func strArg(args map[string]any, keys ...string) string {
 		}
 	}
 	return ""
+}
+
+// envAssignName matches the start of a leading shell assignment, NAME=.
+var envAssignName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+
+// riskyEnvName matches variables that can make an allowed program run
+// other code (preloaded libraries, a different PATH, shell startup files,
+// git's ssh/askpass/exec hooks and config): an assignment to one of them is
+// never stripped for allow rules.
+var riskyEnvName = regexp.MustCompile(`^(LD_\w*|DYLD_\w*|PATH|BASH_ENV|ENV|IFS|PROMPT_COMMAND|SHELLOPTS|BASHOPTS|PS4|GIT_SSH\w*|GIT_EXEC_PATH|GIT_ASKPASS|SSH_ASKPASS|GIT_CONFIG\w*|GIT_DIR|GIT_WORK_TREE)$`)
+
+// stripEnvPrefix returns segment without its leading NAME=value
+// assignments ("GOWORK=off GOFLAGS=-mod=mod go test" → "go test"), or
+// segment unchanged when there are none or no command follows them. With
+// strict set (for allow rules) it strips nothing unless every assignment
+// has a literal value (no $ or `) to a variable not in riskyEnvName.
+func stripEnvPrefix(segment string, strict bool) string {
+	rest := strings.TrimLeft(segment, " \t")
+	stripped := false
+	for {
+		loc := envAssignName.FindStringIndex(rest)
+		if loc == nil {
+			break
+		}
+		name := rest[:loc[1]-1]
+		// The value runs to the first unquoted blank.
+		i := loc[1]
+		var quote byte
+		for ; i < len(rest); i++ {
+			c := rest[i]
+			if quote != 0 {
+				if c == quote {
+					quote = 0
+				}
+				continue
+			}
+			if c == '\'' || c == '"' {
+				quote = c
+				continue
+			}
+			if c == ' ' || c == '\t' {
+				break
+			}
+		}
+		value := rest[loc[1]:i]
+		if strict && (riskyEnvName.MatchString(name) || strings.ContainsAny(value, "$`")) {
+			return segment
+		}
+		rest = strings.TrimLeft(rest[i:], " \t")
+		stripped = true
+	}
+	if !stripped || rest == "" {
+		return segment
+	}
+	return rest
 }

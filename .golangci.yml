@@ -22,3 +22,8 @@ linters:
         linters: [errcheck, unused, staticcheck]
       - path: abaper/rest/
         linters: [errcheck, unused, staticcheck]
+
+# Fail CI when code isn't gofmt-formatted (`make fmt` fixes it).
+formatters:
+  enable:
+    - gofmt

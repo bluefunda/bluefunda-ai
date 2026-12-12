@@ -10,7 +10,6 @@ import (
 
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/google/uuid"
 
 	"github.com/bluefunda/bluefunda-ai/internal/app"
@@ -198,6 +197,25 @@ type SessionConfig struct {
 	// nil = retry not available in this session (e.g. the legacy plain-chat
 	// path) — /retry reports that rather than silently no-op'ing.
 	RetryFn func(modelOverride string) (ch <-chan StreamEvent, prompt string, err error)
+
+	// Theme is the configured color theme ("auto", "light", "dark"; empty
+	// means auto). The <PREFIX>THEME env var overrides it.
+	Theme string
+	// SetThemeFn persists a /theme choice. nil = the choice lasts only for
+	// this session.
+	SetThemeFn func(mode string) error
+	// Notifications is how a finished turn or a waiting prompt gets the
+	// user's attention while the terminal isn't focused: "off", "bell" or
+	// "desktop" ("" = desktop). See attention.go.
+	Notifications string
+	// BtwFn answers a /btw side question about the conversation with no
+	// tools and without adding to it; called off the UI goroutine, possibly
+	// while a turn runs. nil = /btw not available.
+	BtwFn func(model, question string) (string, error)
+	// ContextFn reports the estimated context size and the size at which it
+	// is auto-compacted, for the footer's "context N% left". Called on every
+	// render, so it must be cheap. nil = not shown.
+	ContextFn func() (used, limit int)
 }
 
 // SessionInfo is one entry returned by ListSessionsFn for /sessions display.
@@ -266,6 +284,7 @@ type StreamEvent struct {
 	Status     string
 	DurationMs int64
 	Summary    string
+	Diff       string // unified diff an edit's result carries, shown under its row
 	// progress
 	Iteration int
 	Tools     []string
@@ -313,6 +332,7 @@ type Model struct {
 	isNewChat bool
 	submitFn  SubmitFn
 	theme     Theme
+	themeMode ThemeMode // auto, light or dark (/theme)
 
 	// Messages
 	messages []ChatMessage
@@ -333,6 +353,7 @@ type Model struct {
 	inputHistory []string
 	historyIdx   int
 	historyDraft string
+	input        inputState // persistent history, Ctrl+R, stash, $EDITOR (history.go)
 
 	// Streaming
 	streaming    bool
@@ -385,6 +406,9 @@ type Model struct {
 	// Update notification
 	updateAvailable string // non-empty when a newer version is found on startup
 
+	focus      focusState // terminal focus, for attention notifications (attention.go)
+	btwPending []string   // /btw questions awaiting an answer (btw.go)
+
 	// Misc
 	quit              bool
 	initialPromptSent bool
@@ -393,7 +417,11 @@ type Model struct {
 
 // New creates a new TUI model.
 func New(cfg SessionConfig, submit SubmitFn) Model {
-	th := DefaultTheme()
+	// Query the terminal background now, before the Bubble Tea program takes
+	// the terminal; /theme auto reuses the cached answer later.
+	detectDarkBackground()
+	mode := resolveThemeMode(cfg.Theme)
+	th := themeFor(mode)
 
 	ta := textarea.New()
 	ta.Placeholder = app.Current().Placeholder
@@ -403,10 +431,7 @@ func New(cfg SessionConfig, submit SubmitFn) Model {
 	ta.SetHeight(inputMinLines)
 	ta.Focus()
 	// Style the textarea
-	ta.FocusedStyle.Base = lipgloss.NewStyle().Foreground(th.Foreground)
-	ta.FocusedStyle.Placeholder = lipgloss.NewStyle().Foreground(th.Muted)
-	ta.FocusedStyle.CursorLine = lipgloss.NewStyle()
-	ta.BlurredStyle = ta.FocusedStyle
+	styleTextarea(&ta, th)
 	ta.KeyMap.InsertNewline.SetKeys("shift+enter", "ctrl+j")
 
 	m := Model{
@@ -414,6 +439,7 @@ func New(cfg SessionConfig, submit SubmitFn) Model {
 		isNewChat:  !cfg.IsResume,
 		submitFn:   submit,
 		theme:      th,
+		themeMode:  mode,
 		textarea:   ta,
 		historyIdx: -1,
 	}
@@ -465,12 +491,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.printing = false
 		return m.flushScrollback()
 	}
+	if fm, ok := m.handleFocus(msg); ok {
+		return fm, nil
+	}
+	if done, ok := msg.(btwDoneMsg); ok {
+		return m.btwDone(done).flushScrollback()
+	}
 	wasStreaming := m.streaming
 	next, cmd := m.update(msg)
 	nm, ok := next.(Model)
 	if !ok {
 		return next, cmd
 	}
+	cmd = tea.Batch(cmd, nm.attention(m, msg))
 	if wasStreaming && !nm.streaming && len(nm.queued) > 0 && nm.pendingApproval == nil && nm.pendingQuestion == nil {
 		var sendCmd tea.Cmd
 		nm, sendCmd = nm.releaseQueue()
@@ -515,6 +548,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case rewindDoneMsg:
 		return m.rewound(msg), nil
+
+	case editorDoneMsg:
+		return m.editorDone(msg)
 
 	case shellDoneMsg:
 		m.messages = append(m.messages, newSystemMessage(formatShellOutput(msg.output, msg.err)))
@@ -656,6 +692,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.rewind != nil {
 			return m.handleRewindKey(msg)
 		}
+		if m.input.search != nil {
+			return m.handleHistorySearchKey(msg)
+		}
 		return m.handleKey(msg)
 	}
 
@@ -684,8 +723,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
+	m.input.notice = ""
 
 	switch msg.String() {
+
+	case "ctrl+r":
+		return m.openHistorySearch(), nil
+
+	case "ctrl+s":
+		return m.toggleStash(), nil
+
+	case "ctrl+g":
+		return m.openEditor()
 
 	case "ctrl+c":
 		if m.streaming && m.streamStop != nil {
@@ -762,6 +811,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.showMention {
 			m.acceptMention()
 			return m, nil
+		}
+		// /btw runs now, even while a turn streams (btw.go).
+		if q, ok := btwQuestion(m.textarea.Value()); ok {
+			return m.startBtw(q)
 		}
 		if m.showSlash && len(m.slashMatches) > 0 {
 			cmd := m.slashMatches[m.slashIdx]
@@ -917,15 +970,7 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 	m.textarea.Reset()
 	m.showSlash = false
 	m.showMention = false
-	m.historyIdx = -1
-
-	// Record in history (dedup consecutive identical)
-	if len(m.inputHistory) == 0 || m.inputHistory[len(m.inputHistory)-1] != input {
-		m.inputHistory = append(m.inputHistory, input)
-		if len(m.inputHistory) > 200 {
-			m.inputHistory = m.inputHistory[1:]
-		}
-	}
+	m.recordHistory(input) // dedupes consecutive repeats, caps, persists
 
 	// The user message goes to scrollback with the rest of the conversation.
 	m.messages = append(m.messages, newUserMessage(input))
@@ -1005,6 +1050,10 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 		return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
 			return updateExecDoneMsg{err: err}
 		})
+
+	case input == btwCommand || strings.HasPrefix(input, btwCommand+" "):
+		q, _ := btwQuestion(input)
+		return m.startBtw(q)
 
 	case input == "/exit" || input == "/quit":
 		m.quit = true
@@ -1244,6 +1293,9 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 			m.messages = append(m.messages, newSystemMessage(fmt.Sprintf("Max turns set to %d for this session. Type \"continue\" to resume a paused request.", n)))
 		}
 
+	case input == "/theme" || strings.HasPrefix(input, "/theme "):
+		m.handleThemeCommand(strings.TrimSpace(strings.TrimPrefix(input, "/theme")))
+
 	case input == "/plan":
 		if !m.cfg.IsCode {
 			m.messages = append(m.messages, newSystemMessage("/plan is only available in code sessions (bai code)"))
@@ -1351,6 +1403,7 @@ var slashCommandNeedsArg = map[string]bool{
 	"/resume": true,
 	"/mcp":    true,
 	"/memory": true,
+	"/btw":    true,
 }
 
 // runMemoryCommand handles the /memory slash command: bare lists active
@@ -1499,7 +1552,10 @@ func helpText() string {
 		"  ─────────────────────────────────",
 		"  Enter          Send message (queued while a turn runs; Esc edits the last one)",
 		"  Shift+Enter    New line",
-		"  Up/Down        Navigate input history",
+		"  Up/Down        Navigate input history (saved per project)",
+		"  Ctrl+R          Search history; Ctrl+R again for older, Enter/Tab to accept, Esc to cancel",
+		"  Ctrl+S          Stash the input; on an empty input, restore the last stash",
+		"  Ctrl+G          Edit the input in $VISUAL / $EDITOR",
 		"  Ctrl+L         Clear screen",
 		"  Ctrl+C          Interrupt turn, else clear the input; twice on an empty input quits",
 		"  Ctrl+D          Quit",
@@ -1517,6 +1573,7 @@ func helpText() string {
 		"  /model [name]    Show or switch model",
 		"  /copy [n|code [n]]  Copy last response, an earlier one, or a code block",
 		"  /retry [--model <name>]  Resend the last message, replacing the response",
+		"  /btw <question>  Ask a quick side question; no tools, not added to the conversation",
 		"  /max-turns [n]   Show or set the agentic step limit (0 = no limit)",
 		"  /sessions        List recent sessions",
 		"  /resume <id|n>   Resume a session",
@@ -1528,6 +1585,7 @@ func helpText() string {
 		"  /memory [key]    List, show, or `delete <key>` a memory entry",
 		"  /account         Show account info",
 		"  /usage           Show token usage",
+		"  /theme [mode]    Show or switch the color theme: light, dark or auto",
 		"  /update          Check for a newer version and upgrade",
 		"  /clear  /reset  /context  /exit",
 		"",
@@ -1795,6 +1853,7 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 			Status:     ev.Status,
 			DurationMs: ev.DurationMs,
 			Summary:    ev.Summary,
+			Diff:       ev.Diff,
 		})
 		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
 

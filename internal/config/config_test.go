@@ -1083,3 +1083,59 @@ func TestLoadABAPSettings_OffByDefaultAndProjectWins(t *testing.T) {
 		t.Errorf("merged = %+v (enabled=%v)", s.Workspace, s.WorkspaceEnabled())
 	}
 }
+
+func TestSaveTheme_SetsOnlyThemeAndRoundTrips(t *testing.T) {
+	home := withTempHome(t)
+	orig := keychain.Default
+	keychain.SetBackend(newMockKeychain(false))
+	defer keychain.SetBackend(orig)
+
+	// No file yet: SaveTheme creates one, and Load reads the theme back.
+	if err := SaveTheme("light"); err != nil {
+		t.Fatalf("SaveTheme: %v", err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Theme != "light" {
+		t.Errorf("Theme = %q, want light", cfg.Theme)
+	}
+
+	// An existing file keeps its other keys, comments and tokens as written.
+	path := filepath.Join(home, ".bai", "config.yaml")
+	before := "# mine\ndomain: example.com\ntheme: light\nauth:\n    access_token: enc:keepme\n"
+	if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveTheme("dark"); err != nil {
+		t.Fatalf("SaveTheme: %v", err)
+	}
+	data, _ := os.ReadFile(path)
+	got := string(data)
+	for _, want := range []string{"# mine", "domain: example.com", "theme: dark", "access_token: enc:keepme"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("config.yaml missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "theme: light") {
+		t.Errorf("old theme left behind:\n%s", got)
+	}
+
+	if err := SaveTheme("sepia"); err == nil {
+		t.Error("SaveTheme accepted an invalid theme")
+	}
+}
+
+func TestValidTheme(t *testing.T) {
+	for _, s := range []string{"auto", "light", "dark"} {
+		if !ValidTheme(s) {
+			t.Errorf("ValidTheme(%q) = false", s)
+		}
+	}
+	for _, s := range []string{"", "Light", "sepia"} {
+		if ValidTheme(s) {
+			t.Errorf("ValidTheme(%q) = true", s)
+		}
+	}
+}

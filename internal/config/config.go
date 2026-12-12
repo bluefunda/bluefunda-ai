@@ -56,11 +56,118 @@ type Config struct {
 	// no silent opt-out. Only an explicit `bai config set update.check
 	// false` sets a non-nil false.
 	UpdateCheck *bool `yaml:"update_check,omitempty"`
+
+	// Theme is the chat TUI color theme: "auto" (follow the terminal
+	// background; also the meaning of empty), "light" or "dark". Set by
+	// /theme; the BAI_THEME env var overrides it.
+	Theme string `yaml:"theme,omitempty"`
+	// Notifications says how the interactive session gets the user's
+	// attention when the terminal is not focused and a turn finishes, fails
+	// or waits for an answer: "off", "bell" (terminal bell only) or
+	// "desktop" (bell plus an OSC 9 desktop notification). Empty means
+	// desktop. <PREFIX>NOTIFICATIONS (e.g. BAI_NOTIFICATIONS) overrides it.
+	Notifications string `yaml:"notifications,omitempty"`
+}
+
+// ValidTheme reports whether s is a theme value config accepts.
+func ValidTheme(s string) bool {
+	switch s {
+	case "auto", "light", "dark":
+		return true
+	}
+	return false
+}
+
+// SaveTheme sets the theme key in the config file and leaves everything
+// else in it as written (no defaults, env or project values are folded in,
+// and tokens are not re-encoded), creating the file if needed.
+func SaveTheme(theme string) error {
+	if !ValidTheme(theme) {
+		return fmt.Errorf("invalid theme %q — want auto, light or dark", theme)
+	}
+	path, err := configPath()
+	if err != nil {
+		return err
+	}
+	var doc yaml.Node
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		if err := yaml.Unmarshal(data, &doc); err != nil {
+			return fmt.Errorf("parse config: %w", err)
+		}
+	case !os.IsNotExist(err):
+		return fmt.Errorf("read config: %w", err)
+	}
+	if doc.Kind == 0 {
+		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}}
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return fmt.Errorf("parse config: %s is not a mapping", path)
+	}
+	value := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: theme}
+	replaced := false
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "theme" {
+			root.Content[i+1] = value
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "theme"}, value)
+	}
+	out, err := yaml.Marshal(&doc)
+	if err != nil {
+		return fmt.Errorf("marshal config: %w", err)
+	}
+	if err := os.WriteFile(path, out, 0600); err != nil {
+		return fmt.Errorf("write config: %w", err)
+	}
+	return nil
 }
 
 // UpdateCheckEnabled reports the effective update.check setting.
 func (cfg *Config) UpdateCheckEnabled() bool {
 	return cfg.UpdateCheck == nil || *cfg.UpdateCheck
+}
+
+// Notification modes accepted by the notifications setting.
+const (
+	NotificationsOff     = "off"
+	NotificationsBell    = "bell"
+	NotificationsDesktop = "desktop"
+)
+
+// ParseNotifications normalizes a notifications value. ok is false for a
+// value that isn't one of off, bell or desktop ("" is desktop). Common
+// boolean spellings are accepted: false/no/0 mean off, true/yes/1 desktop.
+func ParseNotifications(v string) (mode string, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "", NotificationsDesktop, "on", "true", "yes", "1":
+		return NotificationsDesktop, true
+	case NotificationsBell:
+		return NotificationsBell, true
+	case NotificationsOff, "none", "false", "no", "0":
+		return NotificationsOff, true
+	}
+	return "", false
+}
+
+// NotificationMode reports the effective notifications setting: the
+// environment variable first, then the config file, then desktop. An
+// unrecognized value falls back to the next source.
+func (cfg *Config) NotificationMode() string {
+	if v := app.Getenv("NOTIFICATIONS"); v != "" {
+		if mode, ok := ParseNotifications(v); ok {
+			return mode
+		}
+	}
+	if mode, ok := ParseNotifications(cfg.Notifications); ok {
+		return mode
+	}
+	return NotificationsDesktop
 }
 
 // Profile is one named backend environment under the top-level `profiles:`

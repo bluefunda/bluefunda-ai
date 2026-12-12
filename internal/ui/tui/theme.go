@@ -2,24 +2,33 @@ package tui
 
 import (
 	"github.com/charmbracelet/lipgloss"
-
-	"github.com/bluefunda/bluefunda-ai/internal/app"
 )
 
 // Theme holds every color and style used in the TUI so all rendering goes
-// through a single source of truth. Claude Code dark palette.
+// through a single source of truth. It is built from a dark or a light
+// Palette (palette.go) so it stays readable on either terminal background.
 type Theme struct {
+	// Dark is true when the theme was built from the dark palette.
+	Dark bool
+	// GlamourStyle and ChromaStyle name the markdown and syntax-highlighting
+	// styles that go with the palette.
+	GlamourStyle string
+	ChromaStyle  string
+
 	// Base colors
 	Background lipgloss.Color
 	Foreground lipgloss.Color
 	Secondary  lipgloss.Color // dimmed text
-	Muted      lipgloss.Color // very dim, borders
+	Muted      lipgloss.Color // very dim text
+	Border     lipgloss.Color // box, header and divider borders
 	Accent     lipgloss.Color // muted blue highlight
 	AccentBold lipgloss.Color // brighter blue for active elements
 	Success    lipgloss.Color
 	Warning    lipgloss.Color
 	ErrorColor lipgloss.Color
 	ToolColor  lipgloss.Color // purple-ish for tool calls
+	DiffAdd    lipgloss.Color // added lines in diffs
+	DiffRemove lipgloss.Color // removed lines in diffs
 
 	// Composed styles
 	UserLabel      lipgloss.Style
@@ -57,38 +66,50 @@ type Theme struct {
 	Spinner lipgloss.Style
 }
 
-// DefaultTheme returns the Claude Code–inspired dark theme.
+// DefaultTheme returns the dark theme. New picks the theme that suits the
+// user's terminal and settings (resolveThemeMode); DefaultTheme is for
+// callers that just need a Theme value.
 func DefaultTheme() Theme {
-	bg := lipgloss.Color("#0d0d0d")
-	fg := lipgloss.Color("#e8e8e8")
-	secondary := lipgloss.Color("#888888")
-	muted := lipgloss.Color("#3a3a3a")
-	accent := lipgloss.Color("#4a9eff")
-	accentBold := lipgloss.Color("#6ab8ff")
-	if id := app.Current(); id.Accent != "" {
-		accent = lipgloss.Color(id.Accent)
-		accentBold = accent
-		if id.AccentBold != "" {
-			accentBold = lipgloss.Color(id.AccentBold)
-		}
+	return NewTheme(true)
+}
+
+// NewTheme builds the TUI theme from the dark or the light palette.
+func NewTheme(dark bool) Theme {
+	p := LightPalette()
+	glamourStyle, chromaStyle := "light", "github"
+	if dark {
+		p = DarkPalette()
+		glamourStyle, chromaStyle = "dark", "monokai"
 	}
-	success := lipgloss.Color("#4caf72")
-	warning := lipgloss.Color("#d4a54a")
-	errColor := lipgloss.Color("#e05c5c")
-	toolColor := lipgloss.Color("#9d7cd8")
-	codeBg := lipgloss.Color("#1a1a1a")
+	fg := p.Text
+	secondary := p.Secondary
+	muted := p.Muted
+	border := p.Border
+	accent := p.Accent
+	accentBold := p.AccentBold
+	success := p.Success
+	errColor := p.Error
+	toolColor := p.Tool
+	codeBg := p.CodeBg
 
 	t := Theme{
-		Background: bg,
+		Dark:         dark,
+		GlamourStyle: glamourStyle,
+		ChromaStyle:  chromaStyle,
+
+		Background: p.Background,
 		Foreground: fg,
 		Secondary:  secondary,
 		Muted:      muted,
+		Border:     border,
 		Accent:     accent,
 		AccentBold: accentBold,
 		Success:    success,
-		Warning:    warning,
+		Warning:    p.Warning,
 		ErrorColor: errColor,
 		ToolColor:  toolColor,
+		DiffAdd:    p.DiffAdd,
+		DiffRemove: p.DiffRemove,
 		CodeBg:     codeBg,
 	}
 
@@ -129,7 +150,6 @@ func DefaultTheme() Theme {
 	t.ToolDim = lipgloss.NewStyle().
 		Foreground(secondary)
 
-	t.CodeBg = codeBg
 	t.CodeLang = lipgloss.NewStyle().
 		Foreground(secondary).
 		Background(codeBg).
@@ -146,7 +166,7 @@ func DefaultTheme() Theme {
 
 	t.InputBorder = lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(muted).
+		BorderForeground(border).
 		PaddingLeft(1).
 		PaddingRight(1)
 
@@ -157,27 +177,27 @@ func DefaultTheme() Theme {
 		Foreground(muted)
 
 	t.SlashMenu = lipgloss.NewStyle().
-		Background(lipgloss.Color("#1e1e1e")).
+		Background(p.MenuBg).
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(muted).
+		BorderForeground(border).
 		PaddingLeft(1).
 		PaddingRight(1)
 
 	t.SlashSelected = lipgloss.NewStyle().
-		Background(lipgloss.Color("#2a2a2a")).
+		Background(p.MenuSelectedBg).
 		Foreground(accentBold)
 
 	t.Header = lipgloss.NewStyle().
 		Foreground(secondary).
 		BorderBottom(true).
 		BorderStyle(lipgloss.NormalBorder()).
-		BorderForeground(muted)
+		BorderForeground(border)
 
 	t.Footer = lipgloss.NewStyle().
 		Foreground(muted)
 
 	t.Divider = lipgloss.NewStyle().
-		Foreground(muted)
+		Foreground(border)
 
 	t.Spinner = lipgloss.NewStyle().
 		Foreground(accent)

@@ -16,7 +16,7 @@ var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "�
 
 // View implements tea.Model — the top-level render function.
 func (m Model) View() string {
-	if !m.ready || m.width == 0 {
+	if !m.ready || m.width == 0 || m.input.editing {
 		return ""
 	}
 
@@ -57,8 +57,16 @@ func (m Model) View() string {
 			b.WriteString(s)
 			b.WriteByte('\n')
 		}
+		if s := m.renderBtwPending(); s != "" {
+			b.WriteString(s)
+			b.WriteByte('\n')
+		}
 		if q := m.renderQueued(); q != "" {
 			b.WriteString(q)
+			b.WriteByte('\n')
+		}
+		if x := m.renderInputExtras(); x != "" {
+			b.WriteString(x)
 			b.WriteByte('\n')
 		}
 		b.WriteString(m.renderInput())
@@ -164,6 +172,9 @@ func (m *Model) renderMessageAt(idx, width int) string {
 
 	switch msg.Role {
 	case RoleSystem:
+		if msg.aside != "" {
+			return m.renderAside(msg, width)
+		}
 		// Wrapped to the width first: lipgloss pads every line to the
 		// longest, so one over-wide line would make every line wrap. Every
 		// line is indented, so multi-line notices (/status) line up.
@@ -276,7 +287,7 @@ func renderMixed(content string, width int, th Theme) string {
 				sb.WriteString(body)
 				continue
 			}
-			rendered, err := glamourRender(body, width)
+			rendered, err := glamourRender(body, width, th.GlamourStyle)
 			if err != nil || rendered == "" {
 				rendered = indentLines(body, "  ")
 			}
@@ -494,8 +505,42 @@ func (m Model) renderModelPicker() string {
 //  Footer
 // ──────────────────────────────────────────────
 
+// renderFooter is the key hints on the left and, right-aligned, the
+// context gauge and the update badge. When they don't all fit, the hints
+// shrink first, then the badge goes, then the gauge.
 func (m Model) renderFooter() string {
 	th := m.theme
+	var right []string
+	if c := m.renderContextLeft(); c != "" {
+		right = append(right, c)
+	}
+	if m.updateAvailable != "" {
+		right = append(right, lipgloss.NewStyle().Foreground(th.Warning).Render("↑ "+m.updateAvailable+"  run: "+app.Current().Name+" update"))
+	}
+	for {
+		if len(right) == 0 {
+			return m.footerLeft(m.width - 4)
+		}
+		r := strings.Join(right, th.Footer.Render("  ·  "))
+		rw := lipgloss.Width(r)
+		left := m.footerLeft(m.width - 4 - rw - 2)
+		if lw := lipgloss.Width(left); lw+rw+2 <= m.width {
+			return left + strings.Repeat(" ", m.width-lw-rw-2) + r + "  "
+		}
+		right = right[:len(right)-1]
+	}
+}
+
+// footerLeft is the footer's left part: the key hints fitted to width, the
+// permission mode, or the Ctrl+C exit prompt.
+func (m Model) footerLeft(width int) string {
+	th := m.theme
+	if !m.lastCtrlC.IsZero() && time.Since(m.lastCtrlC) < exitConfirm {
+		return "  " + lipgloss.NewStyle().Foreground(th.Warning).Render("Press Ctrl+C again to exit")
+	}
+	if label := m.mode().label(); label != "" {
+		return "  " + lipgloss.NewStyle().Foreground(th.Warning).Render(label) + th.Footer.Render("  (shift+tab to cycle)")
+	}
 	parts := []string{"Enter send", "/help commands", "Ctrl+O details", "Shift+Enter newline", "Ctrl+C quit"}
 	if m.cfg.IsCode {
 		parts = append(parts[:3], append([]string{"Shift+Tab mode"}, parts[3:]...)...)
@@ -503,41 +548,41 @@ func (m Model) renderFooter() string {
 	if m.streaming {
 		parts = []string{"Enter to queue a message", "Ctrl+C to interrupt turn", "Ctrl+O show/hide details", "Ctrl+D to quit"}
 	}
-	left := "  " + th.Footer.Render(fitHints(parts, m.width-4))
-	if label := m.mode().label(); label != "" {
-		left = "  " + lipgloss.NewStyle().Foreground(th.Warning).Render(label) + th.Footer.Render("  (shift+tab to cycle)")
-	}
-	if !m.lastCtrlC.IsZero() && time.Since(m.lastCtrlC) < exitConfirm {
-		left = "  " + lipgloss.NewStyle().Foreground(th.Warning).Render("Press Ctrl+C again to exit")
-	}
-	if m.updateAvailable == "" {
-		return left
-	}
-	badge := lipgloss.NewStyle().Foreground(th.Warning).Render("↑ " + m.updateAvailable + "  run: " + app.Current().Name + " update")
-	spacer := strings.Repeat(" ", max(0, m.width-lipgloss.Width(left)-lipgloss.Width(badge)-2))
-	return left + spacer + badge + "  "
+	return "  " + th.Footer.Render(fitHints(parts, width))
 }
 
 // ──────────────────────────────────────────────
 //  Markdown rendering
 // ──────────────────────────────────────────────
 
-// glamourRenderer is a lazily-initialised per-width renderer cache.
-var glamourRendererCache = map[int]*glamour.TermRenderer{}
+// glamourKey identifies a cached renderer: one per style and width.
+type glamourKey struct {
+	style string
+	width int
+}
 
-func glamourRender(content string, width int) (string, error) {
-	r, ok := glamourRendererCache[width]
+// glamourRendererCache is a lazily-initialised renderer cache.
+var glamourRendererCache = map[glamourKey]*glamour.TermRenderer{}
+
+// glamourRender renders markdown with the named glamour style ("dark" or
+// "light", from Theme.GlamourStyle).
+func glamourRender(content string, width int, style string) (string, error) {
+	if style == "" {
+		style = "dark"
+	}
+	key := glamourKey{style: style, width: width}
+	r, ok := glamourRendererCache[key]
 	if !ok {
 		var err error
 		r, err = glamour.NewTermRenderer(
-			glamour.WithStylePath("dark"),
+			glamour.WithStylePath(style),
 			glamour.WithWordWrap(width),
 			glamour.WithEmoji(),
 		)
 		if err != nil {
 			return "", err
 		}
-		glamourRendererCache[width] = r
+		glamourRendererCache[key] = r
 	}
 	return r.Render(content)
 }

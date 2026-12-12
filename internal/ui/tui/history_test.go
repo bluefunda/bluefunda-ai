@@ -391,3 +391,49 @@ func TestCtrlGNoEditor(t *testing.T) {
 		t.Error("expected a no-editor notice and the input kept")
 	}
 }
+
+func TestLooksSecret(t *testing.T) {
+	for _, s := range []string{
+		"!export GITHUB_TOKEN=abc123",
+		"!export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI",
+		"set password: hunter2 for the test user",
+		"DB_PASSWORD = s3cret",
+		"!curl -H 'Authorization: Bearer abcdefghijklmnop1234' https://x",
+		"use ghp_abcdefghijklmnopqrstuvwxyz0123 to push",
+		"key is sk-proj-abcdefghijklmnopqrstuv",
+		"AKIAIOSFODNN7EXAMPLE is the key id",
+		"token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig",
+		"-----BEGIN OPENSSH PRIVATE KEY-----",
+	} {
+		if !looksSecret(s) {
+			t.Errorf("looksSecret(%q) = false, want true", s)
+		}
+	}
+	for _, s := range []string{
+		"fix the failing test in internal/auth",
+		"!go test ./...",
+		"rename the token variable to accessToken",
+		"why does the password reset flow fail?",
+	} {
+		if looksSecret(s) {
+			t.Errorf("looksSecret(%q) = true, want false", s)
+		}
+	}
+}
+
+// A prompt that looks like it holds a credential is recalled this session
+// but never written to the history file.
+func TestHistoryKeepsSecretsOffDisk(t *testing.T) {
+	withTempHome(t)
+	m := newTestModel("").withPersistentHistory(t.TempDir())
+	m = sendPrompt(m, "first prompt")
+	m = sendPrompt(m, "!export GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123")
+
+	if got := m.inputHistory[len(m.inputHistory)-1]; !strings.Contains(got, "GITHUB_TOKEN") {
+		t.Errorf("in-session history lost the prompt: %q", m.inputHistory)
+	}
+	data, _ := os.ReadFile(m.input.store.historyPath)
+	if strings.Contains(string(data), "ghp_") || !strings.Contains(string(data), "first prompt") {
+		t.Errorf("history file:\n%s", data)
+	}
+}

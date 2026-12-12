@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -268,10 +269,28 @@ func (m *Model) recordHistory(input string) {
 		return
 	}
 	m.inputHistory = appendHistory(m.inputHistory, input)
-	if m.input.store != nil {
+	// Up recalls it this session either way; only the file is kept free
+	// of what looks like a credential.
+	if m.input.store != nil && !looksSecret(input) {
 		_ = m.input.store.append(input)
 	}
 }
+
+// secretPattern matches input that likely holds a credential: an
+// assignment to a secret-sounding name (`export GITHUB_TOKEN=…`,
+// `password: …`), a bearer token, a private key, or a well-known token
+// format. It errs on the side of not saving.
+var secretPattern = regexp.MustCompile(`(?i)` +
+	`[a-z0-9_]*(?:secret|token|passw(?:or)?d|pwd|api[_-]?key|access[_-]?key|private[_-]?key|credential)[a-z0-9_]*\s*[=:]\s*\S` +
+	`|bearer\s+[a-z0-9._~+/-]{16,}` +
+	`|-----BEGIN [A-Z ]*PRIVATE KEY-----` +
+	`|\b(?:ghp|gho|ghu|ghs|ghr)_[a-z0-9]{20,}|\bgithub_pat_[a-z0-9_]{20,}` +
+	`|\bsk-[a-z0-9_-]{20,}|\bxox[abposr]-[a-z0-9-]{10,}` +
+	`|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b` +
+	`|\beyJ[a-z0-9_-]{8,}\.eyJ[a-z0-9_-]{8,}\.`)
+
+// looksSecret reports whether input should stay out of the history file.
+func looksSecret(input string) bool { return secretPattern.MatchString(input) }
 
 // setNotice shows a one-line notice above the input until the next key.
 func (m *Model) setNotice(text string, isError bool) {

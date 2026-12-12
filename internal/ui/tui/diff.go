@@ -165,8 +165,8 @@ func ResultDiff(result string) string {
 // number gutter when the numbers are known. Past maxLines (0 = no cap) the
 // rest is replaced by "… N more lines" plus moreHint.
 func renderDiff(lines []diffLine, indent string, width, maxLines int, moreHint string, th Theme) string {
-	del := lipgloss.NewStyle().Foreground(th.ErrorColor)
-	add := lipgloss.NewStyle().Foreground(th.Success)
+	del := lipgloss.NewStyle().Foreground(th.DiffRemove)
+	add := lipgloss.NewStyle().Foreground(th.DiffAdd)
 	more := 0
 	if maxLines > 0 && len(lines) > maxLines {
 		more = len(lines) - maxLines

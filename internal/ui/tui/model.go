@@ -10,7 +10,6 @@ import (
 
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/google/uuid"
 
 	"github.com/bluefunda/bluefunda-ai/internal/app"
@@ -198,6 +197,13 @@ type SessionConfig struct {
 	// nil = retry not available in this session (e.g. the legacy plain-chat
 	// path) — /retry reports that rather than silently no-op'ing.
 	RetryFn func(modelOverride string) (ch <-chan StreamEvent, prompt string, err error)
+
+	// Theme is the configured color theme ("auto", "light", "dark"; empty
+	// means auto). The <PREFIX>THEME env var overrides it.
+	Theme string
+	// SetThemeFn persists a /theme choice. nil = the choice lasts only for
+	// this session.
+	SetThemeFn func(mode string) error
 }
 
 // SessionInfo is one entry returned by ListSessionsFn for /sessions display.
@@ -314,6 +320,7 @@ type Model struct {
 	isNewChat bool
 	submitFn  SubmitFn
 	theme     Theme
+	themeMode ThemeMode // auto, light or dark (/theme)
 
 	// Messages
 	messages []ChatMessage
@@ -394,7 +401,11 @@ type Model struct {
 
 // New creates a new TUI model.
 func New(cfg SessionConfig, submit SubmitFn) Model {
-	th := DefaultTheme()
+	// Query the terminal background now, before the Bubble Tea program takes
+	// the terminal; /theme auto reuses the cached answer later.
+	detectDarkBackground()
+	mode := resolveThemeMode(cfg.Theme)
+	th := themeFor(mode)
 
 	ta := textarea.New()
 	ta.Placeholder = app.Current().Placeholder
@@ -404,10 +415,7 @@ func New(cfg SessionConfig, submit SubmitFn) Model {
 	ta.SetHeight(inputMinLines)
 	ta.Focus()
 	// Style the textarea
-	ta.FocusedStyle.Base = lipgloss.NewStyle().Foreground(th.Foreground)
-	ta.FocusedStyle.Placeholder = lipgloss.NewStyle().Foreground(th.Muted)
-	ta.FocusedStyle.CursorLine = lipgloss.NewStyle()
-	ta.BlurredStyle = ta.FocusedStyle
+	styleTextarea(&ta, th)
 	ta.KeyMap.InsertNewline.SetKeys("shift+enter", "ctrl+j")
 
 	m := Model{
@@ -415,6 +423,7 @@ func New(cfg SessionConfig, submit SubmitFn) Model {
 		isNewChat:  !cfg.IsResume,
 		submitFn:   submit,
 		theme:      th,
+		themeMode:  mode,
 		textarea:   ta,
 		historyIdx: -1,
 	}
@@ -1245,6 +1254,9 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 			m.messages = append(m.messages, newSystemMessage(fmt.Sprintf("Max turns set to %d for this session. Type \"continue\" to resume a paused request.", n)))
 		}
 
+	case input == "/theme" || strings.HasPrefix(input, "/theme "):
+		m.handleThemeCommand(strings.TrimSpace(strings.TrimPrefix(input, "/theme")))
+
 	case input == "/plan":
 		if !m.cfg.IsCode {
 			m.messages = append(m.messages, newSystemMessage("/plan is only available in code sessions (bai code)"))
@@ -1529,6 +1541,7 @@ func helpText() string {
 		"  /memory [key]    List, show, or `delete <key>` a memory entry",
 		"  /account         Show account info",
 		"  /usage           Show token usage",
+		"  /theme [mode]    Show or switch the color theme: light, dark or auto",
 		"  /update          Check for a newer version and upgrade",
 		"  /clear  /reset  /context  /exit",
 		"",

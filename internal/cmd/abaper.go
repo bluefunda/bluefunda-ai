@@ -23,6 +23,8 @@ var ABAPer = app.Identity{
 	Placeholder:     "Type your ABAP request or / for commands",
 	Accent:          "#FF5F1F",
 	AccentBold:      "#FF8C42",
+	AccentLight:     "#D9480F",
+	AccentBoldLight: "#C2410C",
 }
 
 // ExecuteABAPer runs the abaper binary: the ABAP command set at the root,

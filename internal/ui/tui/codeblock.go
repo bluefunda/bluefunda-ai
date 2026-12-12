@@ -14,11 +14,11 @@ import (
 // syntax-highlighted and indented like the prose around it, with no border
 // or label, so selecting it copies the code and nothing else. Lines longer
 // than the width wrap. Streaming-safe (works on partial/unclosed fences).
-func renderCodeBlock(lang, code string, width int, _ Theme) string {
+func renderCodeBlock(lang, code string, width int, th Theme) string {
 	code = strings.TrimRight(code, "\n")
 	// A tab is one column to the wrapper but up to eight on screen.
 	code = strings.ReplaceAll(code, "\t", "    ")
-	highlighted := highlight(lang, code)
+	highlighted := highlight(lang, code, th.ChromaStyle)
 	if inner := width - len(codeIndent); inner >= 10 {
 		highlighted = ansi.Hardwrap(highlighted, inner, true)
 	}
@@ -29,17 +29,20 @@ func renderCodeBlock(lang, code string, width int, _ Theme) string {
 const codeIndent = "  "
 
 // highlight applies chroma syntax highlighting and returns the result with
-// ANSI color codes. Falls back to plain text if the language is unknown.
-func highlight(lang, code string) string {
+// ANSI color codes in the named chroma style (Theme.ChromaStyle: "monokai"
+// on dark backgrounds, "github" on light ones). Falls back to plain text if
+// the language is unknown.
+func highlight(lang, code, styleName string) string {
 	lexer := lexers.Get(lang)
 	if lexer == nil {
 		lexer = lexers.Fallback
 	}
 	lexer = chroma.Coalesce(lexer)
 
-	// Use the "monokai" style — dark, readable, matches our palette.
-	// Other good options: "dracula", "nord", "onedark", "github-dark"
-	style := styles.Get("monokai")
+	if styleName == "" {
+		styleName = "monokai"
+	}
+	style := styles.Get(styleName)
 	if style == nil {
 		style = styles.Fallback
 	}

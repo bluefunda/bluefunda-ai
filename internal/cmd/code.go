@@ -843,6 +843,8 @@ func runAgenticSession(args []string) error {
 			return lines
 		},
 		DisableUpdateCheck: !cfg.UpdateCheckEnabled(),
+		Theme:              cfg.Theme,
+		SetThemeFn:         config.SaveTheme,
 		AccountFn: func() (*tui.AccountInfo, error) {
 			ctx, cancel := caigrpc.ContextWithTimeout()
 			defer cancel()

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	pb "github.com/bluefunda/bluefunda-ai/api/proto/bff"
+	"github.com/bluefunda/bluefunda-ai/internal/config"
 	caigrpc "github.com/bluefunda/bluefunda-ai/internal/grpc"
 	"github.com/bluefunda/bluefunda-ai/internal/session"
 	"github.com/bluefunda/bluefunda-ai/internal/ui"
@@ -275,6 +276,8 @@ func runChatSession(chatID, initialPrompt, model, mcpServer string) error {
 		IsResume:           isResume,
 		CustomCommands:     loadCustomSlashCommands("."),
 		DisableUpdateCheck: !cfg.UpdateCheckEnabled(),
+		Theme:              cfg.Theme,
+		SetThemeFn:         config.SaveTheme,
 		ListSessionsFn: func() ([]tui.SessionInfo, error) {
 			ctx, cancel := caigrpc.ContextWithTimeout()
 			defer cancel()

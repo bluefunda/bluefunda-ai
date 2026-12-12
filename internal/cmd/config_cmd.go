@@ -76,11 +76,26 @@ var configKeys = map[string]configKeyDef{
 			return nil
 		},
 	},
+	"theme": {
+		get: func(c *config.Config) string {
+			if c.Theme == "" {
+				return "auto"
+			}
+			return c.Theme
+		},
+		set: func(c *config.Config, v string) error {
+			if !config.ValidTheme(v) {
+				return fmt.Errorf("invalid value %q for theme — want auto, light or dark", v)
+			}
+			c.Theme = v
+			return nil
+		},
+	},
 }
 
 // validConfigKeys lists configKeys' keys for error messages, in the order
 // they're documented (map iteration order is random).
-const validConfigKeys = "model, output, endpoint, update.check"
+const validConfigKeys = "model, output, endpoint, update.check, theme"
 
 func runConfigList(cmd *cobra.Command, args []string) error {
 	cfg := loadConfig()
@@ -91,6 +106,7 @@ func runConfigList(cmd *cobra.Command, args []string) error {
 		{"output", cfg.Defaults.Output},
 		{"endpoint", cfg.BFFURL},
 		{"update.check", strconv.FormatBool(cfg.UpdateCheckEnabled())},
+		{"theme", configKeys["theme"].get(cfg)},
 	}
 	defaultProfile := cfg.DefaultProfile
 	if defaultProfile == "" {

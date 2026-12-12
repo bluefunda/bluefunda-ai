@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.88.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.88.0...v1.88.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **security:** match env-prefixed commands in permission rules ([#505](https://github.com/bluefunda/bluefunda-ai/issues/505)) ([2d454bb](https://github.com/bluefunda/bluefunda-ai/commit/2d454bbeafa693e7f6400518f013d9c8e1a50c76))
+
 ## [1.88.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.87.1...v1.88.0) (2026-12-12)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.87.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.86.0...v1.87.0) (2026-12-12)
+
+
+### Features
+
+* **rewind:** undo changes made by shell commands ([#497](https://github.com/bluefunda/bluefunda-ai/issues/497)) ([2f3b7a1](https://github.com/bluefunda/bluefunda-ai/commit/2f3b7a1c70c6059764f8bb296b942cbb606abc32))
+
 ## [1.86.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.85.1...v1.86.0) (2026-12-12)
 
 

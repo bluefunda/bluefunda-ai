@@ -341,6 +341,7 @@ type Model struct {
 	inputHistory []string
 	historyIdx   int
 	historyDraft string
+	input        inputState // persistent history, Ctrl+R, stash, $EDITOR (history.go)
 
 	// Streaming
 	streaming    bool
@@ -526,6 +527,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case rewindDoneMsg:
 		return m.rewound(msg), nil
 
+	case editorDoneMsg:
+		return m.editorDone(msg)
+
 	case shellDoneMsg:
 		m.messages = append(m.messages, newSystemMessage(formatShellOutput(msg.output, msg.err)))
 		return m, nil
@@ -666,6 +670,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.rewind != nil {
 			return m.handleRewindKey(msg)
 		}
+		if m.input.search != nil {
+			return m.handleHistorySearchKey(msg)
+		}
 		return m.handleKey(msg)
 	}
 
@@ -694,8 +701,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
+	m.input.notice = ""
 
 	switch msg.String() {
+
+	case "ctrl+r":
+		return m.openHistorySearch(), nil
+
+	case "ctrl+s":
+		return m.toggleStash(), nil
+
+	case "ctrl+g":
+		return m.openEditor()
 
 	case "ctrl+c":
 		if m.streaming && m.streamStop != nil {
@@ -927,15 +944,7 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 	m.textarea.Reset()
 	m.showSlash = false
 	m.showMention = false
-	m.historyIdx = -1
-
-	// Record in history (dedup consecutive identical)
-	if len(m.inputHistory) == 0 || m.inputHistory[len(m.inputHistory)-1] != input {
-		m.inputHistory = append(m.inputHistory, input)
-		if len(m.inputHistory) > 200 {
-			m.inputHistory = m.inputHistory[1:]
-		}
-	}
+	m.recordHistory(input) // dedupes consecutive repeats, caps, persists
 
 	// The user message goes to scrollback with the rest of the conversation.
 	m.messages = append(m.messages, newUserMessage(input))
@@ -1512,7 +1521,10 @@ func helpText() string {
 		"  ─────────────────────────────────",
 		"  Enter          Send message (queued while a turn runs; Esc edits the last one)",
 		"  Shift+Enter    New line",
-		"  Up/Down        Navigate input history",
+		"  Up/Down        Navigate input history (saved per project)",
+		"  Ctrl+R          Search history; Ctrl+R again for older, Enter/Tab to accept, Esc to cancel",
+		"  Ctrl+S          Stash the input; on an empty input, restore the last stash",
+		"  Ctrl+G          Edit the input in $VISUAL / $EDITOR",
 		"  Ctrl+L         Clear screen",
 		"  Ctrl+C          Interrupt turn, else clear the input; twice on an empty input quits",
 		"  Ctrl+D          Quit",

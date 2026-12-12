@@ -170,6 +170,13 @@ curl -fsSL https://bluefunda.com/ai/install.sh | sh
 brew tap bluefunda/tap && brew install bai
 ```
 
+**Scoop (Windows)**
+
+```powershell
+scoop bucket add bluefunda https://github.com/bluefunda/scoop-bucket
+scoop install bluefunda/bai
+```
+
 **Debian / Ubuntu** — replace `amd64` with `arm64` as needed:
 
 ```bash

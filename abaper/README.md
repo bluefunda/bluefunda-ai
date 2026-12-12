@@ -142,6 +142,13 @@ sh -c "$(curl -fsSL https://bluefunda.com/abaper/install.sh)"
 brew tap bluefunda/tap && brew install --cask abaper
 ```
 
+**Scoop (Windows)**
+
+```powershell
+scoop bucket add bluefunda https://github.com/bluefunda/scoop-bucket
+scoop install bluefunda/abaper
+```
+
 **Debian / Ubuntu**
 
 ```bash

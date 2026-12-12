@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.87.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.87.0...v1.87.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **tui:** check cleanup errors for errcheck ([#501](https://github.com/bluefunda/bluefunda-ai/issues/501)) ([0b58949](https://github.com/bluefunda/bluefunda-ai/commit/0b589498d73e95ece678e1d93329e17b17014623))
+
 ## [1.87.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.86.0...v1.87.0) (2026-12-12)
 
 

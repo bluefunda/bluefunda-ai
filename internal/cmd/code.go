@@ -656,6 +656,13 @@ func runAgenticSession(args []string) error {
 	checkpoints := checkpoint.New()
 	sessionCheckpoints = checkpoints
 	defer func() { sessionCheckpoints = nil }()
+	// Snapshots of the work tree (the worktree with --worktree) let /rewind
+	// undo shell commands' changes too; outside a git repository only the
+	// edit tools' changes are kept.
+	if base, err := app.HomePath("snapshots"); err == nil {
+		_ = checkpoints.EnableSnapshots(workDir, base)
+	}
+	defer checkpoints.Close()
 	// pendingShell holds "!" commands the user ran since the last message,
 	// with their output; they go to the model ahead of the next message.
 	var (
@@ -805,7 +812,7 @@ func runAgenticSession(args []string) error {
 			var out []tui.RewindPoint
 			for _, p := range checkpoints.Points() {
 				out = append(out, tui.RewindPoint{Turn: p.Turn, Prompt: p.Prompt, At: p.At, Files: p.Files,
-					CanChat: locked && conversationAt(history, p)})
+					CanChat: locked && conversationAt(history, p), NoSnapshot: p.NoSnapshot})
 			}
 			return out
 		},

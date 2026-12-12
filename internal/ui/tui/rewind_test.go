@@ -97,3 +97,13 @@ func TestEscAloneDoesNotRewind(t *testing.T) {
 		t.Error("opened with a draft in the input")
 	}
 }
+
+// The picker says whether shell commands' changes are covered.
+func TestRewindCoverage(t *testing.T) {
+	if s := rewindCoverage(RewindPoint{}); !strings.Contains(s, "shell commands") || strings.Contains(s, "not") {
+		t.Errorf("with snapshot: %q", s)
+	}
+	if s := rewindCoverage(RewindPoint{NoSnapshot: "not a git repository"}); !strings.Contains(s, "are not (not a git repository)") {
+		t.Errorf("without snapshot: %q", s)
+	}
+}

@@ -15,7 +15,8 @@ import (
 var sessionCheckpoints *checkpoint.Store
 
 // saveBeforeEdit saves the file an edit tool is about to change, so /rewind
-// can restore it.
+// can restore it. Other tools' changes (bash) are covered by the snapshot
+// the store takes at the start of each turn, inside a git repository.
 func saveBeforeEdit(toolName, argsJSON string) {
 	if !slices.Contains(editTools, toolName) {
 		return

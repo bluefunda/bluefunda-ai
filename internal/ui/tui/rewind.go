@@ -15,6 +15,9 @@ type RewindPoint struct {
 	At      time.Time
 	Files   int  // files changed since; 0 = nothing to restore
 	CanChat bool // false once the conversation was compacted past it
+	// NoSnapshot says why shell commands' changes since this message
+	// cannot be restored; empty when they can.
+	NoSnapshot string
 }
 
 // rewindAction is what to restore.
@@ -170,9 +173,17 @@ func (m Model) renderRewind() string {
 			}
 			rows = append(rows, line)
 		}
-		rows = append(rows, "  "+th.ToolDim.Render("Shell commands' changes are not tracked."))
+		rows = append(rows, "  "+th.ToolDim.Render(rewindCoverage(p)))
 	}
 	return th.SlashMenu.Width(m.width - 4).Render(strings.Join(rows, "\n"))
+}
+
+// rewindCoverage says which changes restoring code covers.
+func rewindCoverage(p RewindPoint) string {
+	if p.NoSnapshot != "" {
+		return "Only edit tools' changes are restored; shell commands' are not (" + p.NoSnapshot + ")."
+	}
+	return "Restores changes from edit tools and shell commands (git-ignored files: edit tools only)."
 }
 
 func ago(t time.Time) string {

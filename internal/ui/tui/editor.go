@@ -70,13 +70,13 @@ func (m Model) openEditor() (Model, tea.Cmd) {
 		werr = cerr
 	}
 	if werr != nil {
-		os.Remove(path)
+		_ = os.Remove(path)
 		m.setNotice("Could not open the editor: "+werr.Error(), true)
 		return m, nil
 	}
 	cmd, err := editorCommand(path)
 	if err != nil {
-		os.Remove(path)
+		_ = os.Remove(path)
 		m.setNotice(err.Error(), true)
 		return m, nil
 	}
@@ -86,7 +86,7 @@ func (m Model) openEditor() (Model, tea.Cmd) {
 	// behind in the inline screen area, and redraws in full when it resumes.
 	m.input.editing = true
 	return m, execProcess(cmd, func(err error) tea.Msg {
-		defer os.Remove(path)
+		defer func() { _ = os.Remove(path) }()
 		if err != nil {
 			return editorDoneMsg{err: err}
 		}

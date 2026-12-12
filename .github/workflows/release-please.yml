@@ -17,7 +17,9 @@ concurrency:
 jobs:
   release:
     if: github.event_name == 'push'
-    uses: bluefunda/release-foundry/.github/workflows/release-please.yml@main
+    uses: bluefunda/.github/.github/workflows/release-please.yml@main
+    with:
+      auto-merge: true
     permissions:
       contents: write
       pull-requests: write
@@ -39,8 +41,9 @@ jobs:
   goreleaser:
     needs: [release]
     if: ${{ always() && (github.event_name == 'workflow_dispatch' || needs.release.outputs.release_created) }}
-    uses: bluefunda/release-foundry/.github/workflows/go-binary-release.yml@main
+    uses: bluefunda/.github/.github/workflows/go-binary-release.yml@main
     with:
+      goreleaser-runner: macos-latest
       tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.release.outputs.tag_name }}
     permissions:
       contents: write # upload GoReleaser archives/checksums to the GitHub release
@@ -57,7 +60,7 @@ jobs:
   docker:
     needs: [release, go-version]
     if: ${{ needs.release.outputs.release_created }}
-    uses: bluefunda/release-foundry/.github/workflows/docker-deploy.yml@main
+    uses: bluefunda/.github/.github/workflows/docker-deploy.yml@main
     permissions:
       contents: read
       packages: write
@@ -76,7 +79,7 @@ jobs:
   docker-abaper:
     needs: [release, go-version]
     if: ${{ needs.release.outputs.release_created }}
-    uses: bluefunda/release-foundry/.github/workflows/docker-deploy.yml@main
+    uses: bluefunda/.github/.github/workflows/docker-deploy.yml@main
     permissions:
       contents: read
       packages: write
@@ -96,7 +99,7 @@ jobs:
   docker-bai-runner:
     needs: [release, go-version]
     if: ${{ needs.release.outputs.release_created }}
-    uses: bluefunda/release-foundry/.github/workflows/docker-deploy.yml@main
+    uses: bluefunda/.github/.github/workflows/docker-deploy.yml@main
     permissions:
       contents: read
       packages: write
@@ -113,7 +116,7 @@ jobs:
   release-notes:
     needs: [release, goreleaser]
     if: ${{ needs.release.outputs.release_created }}
-    uses: bluefunda/release-foundry/.github/workflows/github-release-notes.yml@main
+    uses: bluefunda/.github/.github/workflows/github-release-notes.yml@main
     with:
       tag: ${{ needs.release.outputs.tag_name }}
       mode: append

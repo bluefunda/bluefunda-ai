@@ -156,7 +156,7 @@ Do not hardcode version strings.
 
 All `bluefunda` repos follow these shared conventions (defined in `bluefunda/.github`):
 
-- **PR template**: Org-level template at `bluefunda/.github/.github/PULL_REQUEST_TEMPLATE.md`. Each repo carries an identical copy in `.github/PULL_REQUEST_TEMPLATE.md`.
+- **PR template**: Org-level template at `bluefunda/.github/.github/PULL_REQUEST_TEMPLATE.md`. GitHub applies it to every repo that has no template of its own, so repos do not keep a copy.
 - **CI**: Reusable workflows from `bluefunda/release-foundry`. All Go repos use `go-ci.yml` (lint + test + build).
 - **Conventional Commits**: Enforced via Release Please across all repos.
 - **Branch protection**: `main` is protected — requires PR + CI pass, no direct pushes.

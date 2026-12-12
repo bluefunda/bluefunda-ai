@@ -146,8 +146,8 @@ func TestGlamourCacheKeyedByStyle(t *testing.T) {
 
 func TestCodeBlockUsesThemeChromaStyle(t *testing.T) {
 	code := "func main() { x := 1 }"
-	dark := renderCodeBlock("go", code, 80, NewTheme(true))
-	light := renderCodeBlock("go", code, 80, NewTheme(false))
+	dark := renderCodeBlock("go", code, 80, NewTheme(true), 1)
+	light := renderCodeBlock("go", code, 80, NewTheme(false), 1)
 	if dark == light {
 		t.Error("code blocks should be highlighted differently for light and dark themes")
 	}

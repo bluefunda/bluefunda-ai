@@ -13,7 +13,7 @@ import (
 func TestCodeBlockFitsWidth(t *testing.T) {
 	key := `expiry-time="20270213" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFcP02TxH+TK417qrvD60j35ezXD6lz3fFiH46Rl6gti user@host`
 	const width = 60
-	out := renderCodeBlock("", key, width, DefaultTheme())
+	out := renderCodeBlock("", key, width, DefaultTheme(), 1)
 	for _, line := range strings.Split(out, "\n") {
 		if w := lipgloss.Width(line); w > width {
 			t.Fatalf("line is %d wide, want <= %d:\n%s", w, width, out)
@@ -22,7 +22,7 @@ func TestCodeBlockFitsWidth(t *testing.T) {
 	if strings.ContainsAny(ansi.Strip(out), "╭│╰") {
 		t.Errorf("code block should have no border:\n%s", ansi.Strip(out))
 	}
-	if tabbed := renderCodeBlock("go", "\tx := 1", width, DefaultTheme()); strings.Contains(tabbed, "\t") {
+	if tabbed := renderCodeBlock("go", "\tx := 1", width, DefaultTheme(), 1); strings.Contains(tabbed, "\t") {
 		t.Error("tabs should be expanded so wrapping counts them right")
 	}
 	if !strings.Contains(ansi.Strip(out), "@host") {

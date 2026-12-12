@@ -25,6 +25,7 @@ type Palette struct {
 	Error          lipgloss.Color
 	Tool           lipgloss.Color
 	CodeBg         lipgloss.Color
+	CodePanel      lipgloss.Color // background tint behind code blocks in answers
 	MenuBg         lipgloss.Color
 	MenuSelectedBg lipgloss.Color
 	DiffAdd        lipgloss.Color
@@ -46,6 +47,7 @@ func DarkPalette() Palette {
 		Error:          "#e05c5c",
 		Tool:           "#9d7cd8",
 		CodeBg:         "#1a1a1a",
+		CodePanel:      "#24272f",
 		MenuBg:         "#1e1e1e",
 		MenuSelectedBg: "#2a2a2a",
 		DiffAdd:        "#4caf72",
@@ -72,6 +74,7 @@ func LightPalette() Palette {
 		Error:          "#cf222e",
 		Tool:           "#8250df",
 		CodeBg:         "#f6f8fa",
+		CodePanel:      "#eef1f5",
 		MenuBg:         "#f6f8fa",
 		MenuSelectedBg: "#eaeef2",
 		DiffAdd:        "#1a7f37",

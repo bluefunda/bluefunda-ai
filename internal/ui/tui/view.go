@@ -279,9 +279,11 @@ func renderMixed(content string, width int, th Theme) string {
 	segs := splitMarkdown(content)
 	var sb strings.Builder
 
+	block := 0
 	for _, seg := range segs {
 		if seg.isCode {
-			sb.WriteString(renderCodeBlock(seg.lang, seg.body, width, th))
+			block++ // numbered as /copy code counts them
+			sb.WriteString(renderCodeBlock(seg.lang, seg.body, width, th, block))
 			sb.WriteByte('\n')
 		} else {
 			body := seg.body

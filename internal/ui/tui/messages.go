@@ -25,6 +25,7 @@ type ToolEvent struct {
 	Status     string // "ok" | "error"
 	DurationMs int64
 	Summary    string
+	Diff       string // unified diff an edit's result carries (patch_file)
 	Iteration  int
 	Tools      []string // for progress events
 }
@@ -236,6 +237,7 @@ type toolRow struct {
 	ok         bool
 	durationMs int64
 	summary    string
+	diff       string // unified diff from the result, if any
 	note       string // approval outcome, e.g. "declined: use make clean"
 	activity   string // latest progress while running, e.g. "3 tool calls · bash go test"
 }
@@ -284,7 +286,7 @@ func toolRows(events []ToolEvent) []toolRow {
 			}
 			r := &rows[i]
 			r.queued, r.done, r.ok = false, true, ev.Status == "ok"
-			r.durationMs, r.summary = ev.DurationMs, ev.Summary
+			r.durationMs, r.summary, r.diff = ev.DurationMs, ev.Summary, ev.Diff
 		case ToolNote:
 			i := -1
 			if ev.ID != "" {
@@ -335,8 +337,8 @@ func renderToolRows(events []ToolEvent, expanded bool, width int, th Theme) stri
 		if r.done {
 			done = append(done, r)
 		}
-		if !r.done || !r.ok {
-			shown = append(shown, r)
+		if !r.done || !r.ok || IsEditTool(r.name) {
+			shown = append(shown, r) // edits stay listed so their diff is seen
 		}
 	}
 	var sb strings.Builder
@@ -355,6 +357,7 @@ func renderToolRows(events []ToolEvent, expanded bool, width int, th Theme) stri
 		if !r.done && r.activity != "" {
 			sb.WriteString("    " + th.ToolDim.Render(truncate("⎿ "+r.activity, max(width-6, 20))) + "\n")
 		}
+		sb.WriteString(renderEditDiff(r, expanded, width, th))
 	}
 	sb.WriteString(renderTodos(todos, width, th))
 	return sb.String()

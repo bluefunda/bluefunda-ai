@@ -245,16 +245,7 @@ func approvalPreview(toolName, argsJSON string, width, maxLines int, th Theme) (
 		return dim.Render("Edit ") + th.ToolArg.Render(str("path")),
 			diffPreview([][2]string{{str("old_string"), str("new_string")}}, width, maxLines, th)
 	case "patch_file":
-		var pairs [][2]string
-		if edits, ok := args["edits"].([]any); ok {
-			for _, e := range edits {
-				if em, ok := e.(map[string]any); ok {
-					o, _ := em["old_string"].(string)
-					n, _ := em["new_string"].(string)
-					pairs = append(pairs, [2]string{o, n})
-				}
-			}
-		}
+		pairs := patchPairs(args)
 		return dim.Render("Patch ") + th.ToolArg.Render(str("path")) + dim.Render(fmt.Sprintf("  (%d edits)", len(pairs))),
 			diffPreview(pairs, width, maxLines, th)
 	case "web_fetch":
@@ -272,29 +263,6 @@ func approvalPreview(toolName, argsJSON string, width, maxLines int, th Theme) (
 		pretty = []byte(argsJSON)
 	}
 	return dim.Render("Call tool with:"), indentBlock(capLines(truncLines(string(pretty), width-2), maxLines, dim), code, "  ")
-}
-
-// diffPreview renders old/new string pairs as -/+ lines, capped overall.
-func diffPreview(pairs [][2]string, width, maxLines int, th Theme) string {
-	del := lipgloss.NewStyle().Foreground(th.ErrorColor)
-	add := lipgloss.NewStyle().Foreground(th.Success)
-	var lines []string
-	for i, p := range pairs {
-		if i > 0 {
-			lines = append(lines, th.ToolDim.Render("  ⋯"))
-		}
-		for _, l := range strings.Split(strings.TrimSuffix(p[0], "\n"), "\n") {
-			lines = append(lines, del.Render("- "+truncate(l, width-4)))
-		}
-		for _, l := range strings.Split(strings.TrimSuffix(p[1], "\n"), "\n") {
-			lines = append(lines, add.Render("+ "+truncate(l, width-4)))
-		}
-	}
-	if len(lines) > maxLines {
-		more := len(lines) - maxLines
-		lines = append(lines[:maxLines:maxLines], th.ToolDim.Render(fmt.Sprintf("  … %d more lines", more)))
-	}
-	return "  " + strings.Join(lines, "\n  ")
 }
 
 // wrapText hard-wraps s to width runes per line (commands can be long and

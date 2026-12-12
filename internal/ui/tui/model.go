@@ -266,6 +266,7 @@ type StreamEvent struct {
 	Status     string
 	DurationMs int64
 	Summary    string
+	Diff       string // unified diff an edit's result carries, shown under its row
 	// progress
 	Iteration int
 	Tools     []string
@@ -1795,6 +1796,7 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 			Status:     ev.Status,
 			DurationMs: ev.DurationMs,
 			Summary:    ev.Summary,
+			Diff:       ev.Diff,
 		})
 		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
 

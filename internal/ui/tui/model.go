@@ -204,6 +204,18 @@ type SessionConfig struct {
 	// SetThemeFn persists a /theme choice. nil = the choice lasts only for
 	// this session.
 	SetThemeFn func(mode string) error
+	// Notifications is how a finished turn or a waiting prompt gets the
+	// user's attention while the terminal isn't focused: "off", "bell" or
+	// "desktop" ("" = desktop). See attention.go.
+	Notifications string
+	// BtwFn answers a /btw side question about the conversation with no
+	// tools and without adding to it; called off the UI goroutine, possibly
+	// while a turn runs. nil = /btw not available.
+	BtwFn func(model, question string) (string, error)
+	// ContextFn reports the estimated context size and the size at which it
+	// is auto-compacted, for the footer's "context N% left". Called on every
+	// render, so it must be cheap. nil = not shown.
+	ContextFn func() (used, limit int)
 }
 
 // SessionInfo is one entry returned by ListSessionsFn for /sessions display.
@@ -394,6 +406,9 @@ type Model struct {
 	// Update notification
 	updateAvailable string // non-empty when a newer version is found on startup
 
+	focus      focusState // terminal focus, for attention notifications (attention.go)
+	btwPending []string   // /btw questions awaiting an answer (btw.go)
+
 	// Misc
 	quit              bool
 	initialPromptSent bool
@@ -476,12 +491,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.printing = false
 		return m.flushScrollback()
 	}
+	if fm, ok := m.handleFocus(msg); ok {
+		return fm, nil
+	}
+	if done, ok := msg.(btwDoneMsg); ok {
+		return m.btwDone(done).flushScrollback()
+	}
 	wasStreaming := m.streaming
 	next, cmd := m.update(msg)
 	nm, ok := next.(Model)
 	if !ok {
 		return next, cmd
 	}
+	cmd = tea.Batch(cmd, nm.attention(m, msg))
 	if wasStreaming && !nm.streaming && len(nm.queued) > 0 && nm.pendingApproval == nil && nm.pendingQuestion == nil {
 		var sendCmd tea.Cmd
 		nm, sendCmd = nm.releaseQueue()
@@ -790,6 +812,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.acceptMention()
 			return m, nil
 		}
+		// /btw runs now, even while a turn streams (btw.go).
+		if q, ok := btwQuestion(m.textarea.Value()); ok {
+			return m.startBtw(q)
+		}
 		if m.showSlash && len(m.slashMatches) > 0 {
 			cmd := m.slashMatches[m.slashIdx]
 			if m.textarea.Value() == cmd.Name {
@@ -1024,6 +1050,10 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 		return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
 			return updateExecDoneMsg{err: err}
 		})
+
+	case input == btwCommand || strings.HasPrefix(input, btwCommand+" "):
+		q, _ := btwQuestion(input)
+		return m.startBtw(q)
 
 	case input == "/exit" || input == "/quit":
 		m.quit = true
@@ -1373,6 +1403,7 @@ var slashCommandNeedsArg = map[string]bool{
 	"/resume": true,
 	"/mcp":    true,
 	"/memory": true,
+	"/btw":    true,
 }
 
 // runMemoryCommand handles the /memory slash command: bare lists active
@@ -1542,6 +1573,7 @@ func helpText() string {
 		"  /model [name]    Show or switch model",
 		"  /copy [n|code [n]]  Copy last response, an earlier one, or a code block",
 		"  /retry [--model <name>]  Resend the last message, replacing the response",
+		"  /btw <question>  Ask a quick side question; no tools, not added to the conversation",
 		"  /max-turns [n]   Show or set the agentic step limit (0 = no limit)",
 		"  /sessions        List recent sessions",
 		"  /resume <id|n>   Resume a session",

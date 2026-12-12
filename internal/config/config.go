@@ -61,6 +61,12 @@ type Config struct {
 	// background; also the meaning of empty), "light" or "dark". Set by
 	// /theme; the BAI_THEME env var overrides it.
 	Theme string `yaml:"theme,omitempty"`
+	// Notifications says how the interactive session gets the user's
+	// attention when the terminal is not focused and a turn finishes, fails
+	// or waits for an answer: "off", "bell" (terminal bell only) or
+	// "desktop" (bell plus an OSC 9 desktop notification). Empty means
+	// desktop. <PREFIX>NOTIFICATIONS (e.g. BAI_NOTIFICATIONS) overrides it.
+	Notifications string `yaml:"notifications,omitempty"`
 }
 
 // ValidTheme reports whether s is a theme value config accepts.
@@ -125,6 +131,43 @@ func SaveTheme(theme string) error {
 // UpdateCheckEnabled reports the effective update.check setting.
 func (cfg *Config) UpdateCheckEnabled() bool {
 	return cfg.UpdateCheck == nil || *cfg.UpdateCheck
+}
+
+// Notification modes accepted by the notifications setting.
+const (
+	NotificationsOff     = "off"
+	NotificationsBell    = "bell"
+	NotificationsDesktop = "desktop"
+)
+
+// ParseNotifications normalizes a notifications value. ok is false for a
+// value that isn't one of off, bell or desktop ("" is desktop). Common
+// boolean spellings are accepted: false/no/0 mean off, true/yes/1 desktop.
+func ParseNotifications(v string) (mode string, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "", NotificationsDesktop, "on", "true", "yes", "1":
+		return NotificationsDesktop, true
+	case NotificationsBell:
+		return NotificationsBell, true
+	case NotificationsOff, "none", "false", "no", "0":
+		return NotificationsOff, true
+	}
+	return "", false
+}
+
+// NotificationMode reports the effective notifications setting: the
+// environment variable first, then the config file, then desktop. An
+// unrecognized value falls back to the next source.
+func (cfg *Config) NotificationMode() string {
+	if v := app.Getenv("NOTIFICATIONS"); v != "" {
+		if mode, ok := ParseNotifications(v); ok {
+			return mode
+		}
+	}
+	if mode, ok := ParseNotifications(cfg.Notifications); ok {
+		return mode
+	}
+	return NotificationsDesktop
 }
 
 // Profile is one named backend environment under the top-level `profiles:`

@@ -91,11 +91,22 @@ var configKeys = map[string]configKeyDef{
 			return nil
 		},
 	},
+	"notifications": {
+		get: func(c *config.Config) string { return c.NotificationMode() },
+		set: func(c *config.Config, v string) error {
+			mode, ok := config.ParseNotifications(v)
+			if !ok {
+				return fmt.Errorf("invalid value %q for notifications — want off, bell or desktop", v)
+			}
+			c.Notifications = mode
+			return nil
+		},
+	},
 }
 
 // validConfigKeys lists configKeys' keys for error messages, in the order
 // they're documented (map iteration order is random).
-const validConfigKeys = "model, output, endpoint, update.check, theme"
+const validConfigKeys = "model, output, endpoint, update.check, theme, notifications"
 
 func runConfigList(cmd *cobra.Command, args []string) error {
 	cfg := loadConfig()
@@ -107,6 +118,7 @@ func runConfigList(cmd *cobra.Command, args []string) error {
 		{"endpoint", cfg.BFFURL},
 		{"update.check", strconv.FormatBool(cfg.UpdateCheckEnabled())},
 		{"theme", configKeys["theme"].get(cfg)},
+		{"notifications", cfg.NotificationMode()},
 	}
 	defaultProfile := cfg.DefaultProfile
 	if defaultProfile == "" {

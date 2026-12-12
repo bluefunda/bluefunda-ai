@@ -57,6 +57,10 @@ func (m Model) View() string {
 			b.WriteString(s)
 			b.WriteByte('\n')
 		}
+		if s := m.renderBtwPending(); s != "" {
+			b.WriteString(s)
+			b.WriteByte('\n')
+		}
 		if q := m.renderQueued(); q != "" {
 			b.WriteString(q)
 			b.WriteByte('\n')
@@ -168,6 +172,9 @@ func (m *Model) renderMessageAt(idx, width int) string {
 
 	switch msg.Role {
 	case RoleSystem:
+		if msg.aside != "" {
+			return m.renderAside(msg, width)
+		}
 		// Wrapped to the width first: lipgloss pads every line to the
 		// longest, so one over-wide line would make every line wrap. Every
 		// line is indented, so multi-line notices (/status) line up.
@@ -498,8 +505,42 @@ func (m Model) renderModelPicker() string {
 //  Footer
 // ──────────────────────────────────────────────
 
+// renderFooter is the key hints on the left and, right-aligned, the
+// context gauge and the update badge. When they don't all fit, the hints
+// shrink first, then the badge goes, then the gauge.
 func (m Model) renderFooter() string {
 	th := m.theme
+	var right []string
+	if c := m.renderContextLeft(); c != "" {
+		right = append(right, c)
+	}
+	if m.updateAvailable != "" {
+		right = append(right, lipgloss.NewStyle().Foreground(th.Warning).Render("↑ "+m.updateAvailable+"  run: "+app.Current().Name+" update"))
+	}
+	for {
+		if len(right) == 0 {
+			return m.footerLeft(m.width - 4)
+		}
+		r := strings.Join(right, th.Footer.Render("  ·  "))
+		rw := lipgloss.Width(r)
+		left := m.footerLeft(m.width - 4 - rw - 2)
+		if lw := lipgloss.Width(left); lw+rw+2 <= m.width {
+			return left + strings.Repeat(" ", m.width-lw-rw-2) + r + "  "
+		}
+		right = right[:len(right)-1]
+	}
+}
+
+// footerLeft is the footer's left part: the key hints fitted to width, the
+// permission mode, or the Ctrl+C exit prompt.
+func (m Model) footerLeft(width int) string {
+	th := m.theme
+	if !m.lastCtrlC.IsZero() && time.Since(m.lastCtrlC) < exitConfirm {
+		return "  " + lipgloss.NewStyle().Foreground(th.Warning).Render("Press Ctrl+C again to exit")
+	}
+	if label := m.mode().label(); label != "" {
+		return "  " + lipgloss.NewStyle().Foreground(th.Warning).Render(label) + th.Footer.Render("  (shift+tab to cycle)")
+	}
 	parts := []string{"Enter send", "/help commands", "Ctrl+O details", "Shift+Enter newline", "Ctrl+C quit"}
 	if m.cfg.IsCode {
 		parts = append(parts[:3], append([]string{"Shift+Tab mode"}, parts[3:]...)...)
@@ -507,19 +548,7 @@ func (m Model) renderFooter() string {
 	if m.streaming {
 		parts = []string{"Enter to queue a message", "Ctrl+C to interrupt turn", "Ctrl+O show/hide details", "Ctrl+D to quit"}
 	}
-	left := "  " + th.Footer.Render(fitHints(parts, m.width-4))
-	if label := m.mode().label(); label != "" {
-		left = "  " + lipgloss.NewStyle().Foreground(th.Warning).Render(label) + th.Footer.Render("  (shift+tab to cycle)")
-	}
-	if !m.lastCtrlC.IsZero() && time.Since(m.lastCtrlC) < exitConfirm {
-		left = "  " + lipgloss.NewStyle().Foreground(th.Warning).Render("Press Ctrl+C again to exit")
-	}
-	if m.updateAvailable == "" {
-		return left
-	}
-	badge := lipgloss.NewStyle().Foreground(th.Warning).Render("↑ " + m.updateAvailable + "  run: " + app.Current().Name + " update")
-	spacer := strings.Repeat(" ", max(0, m.width-lipgloss.Width(left)-lipgloss.Width(badge)-2))
-	return left + spacer + badge + "  "
+	return "  " + th.Footer.Render(fitHints(parts, width))
 }
 
 // ──────────────────────────────────────────────

@@ -30,7 +30,8 @@ func Run(m Model) error {
 	}
 	m = m.withPersistentHistory(project)
 
-	p := tea.NewProgram(m)
+	// Focus reports tell attention.go whether to notify.
+	p := tea.NewProgram(m, tea.WithReportFocus())
 
 	finalModel, err := p.Run()
 	if err != nil {

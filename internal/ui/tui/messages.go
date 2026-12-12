@@ -56,6 +56,10 @@ type ChatMessage struct {
 	// scrollback; View no longer draws it.
 	printed bool
 
+	// aside is set on a /btw answer (a RoleSystem message) to the question
+	// it answers; it is drawn as an aside (btw.go).
+	aside string
+
 	// narrationEnd is len(Content) when the most recent tool call arrived.
 	// Text before it preceded further tool calls in the same turn, so it is
 	// treated as narration and collapsed by default (#330); text after it is

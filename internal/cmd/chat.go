@@ -278,6 +278,7 @@ func runChatSession(chatID, initialPrompt, model, mcpServer string) error {
 		DisableUpdateCheck: !cfg.UpdateCheckEnabled(),
 		Theme:              cfg.Theme,
 		SetThemeFn:         config.SaveTheme,
+		Notifications:      cfg.NotificationMode(),
 		ListSessionsFn: func() ([]tui.SessionInfo, error) {
 			ctx, cancel := caigrpc.ContextWithTimeout()
 			defer cancel()

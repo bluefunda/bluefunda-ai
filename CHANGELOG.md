@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.90.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.90.0...v1.90.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **security:** handle escaped quotes and blanks in env-prefix values ([#513](https://github.com/bluefunda/bluefunda-ai/issues/513)) ([81e3b81](https://github.com/bluefunda/bluefunda-ai/commit/81e3b815114f1432de88ed7ef37e586ca4b51d9b))
+
 ## [1.90.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.89.0...v1.90.0) (2026-12-12)
 
 

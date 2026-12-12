@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/glamour"
+	glamouransi "github.com/charmbracelet/glamour/ansi"
+	"github.com/charmbracelet/glamour/styles"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
@@ -575,7 +577,7 @@ func glamourRender(content string, width int, style string) (string, error) {
 	if !ok {
 		var err error
 		r, err = glamour.NewTermRenderer(
-			glamour.WithStylePath(style),
+			glamour.WithStyles(markdownStyle(style)),
 			glamour.WithWordWrap(width),
 			glamour.WithEmoji(),
 		)
@@ -585,6 +587,26 @@ func glamourRender(content string, width int, style string) (string, error) {
 		glamourRendererCache[key] = r
 	}
 	return r.Render(content)
+}
+
+// Inline code colors: glamour's own styles draw `code` spans in red (203),
+// which reads like an error in an answer. Blue, light on dark backgrounds
+// and dark on light ones.
+const (
+	inlineCodeDark  = "75" // #5fafff
+	inlineCodeLight = "25" // #005faf
+)
+
+// markdownStyle is glamour's dark or light style with inline code in blue.
+func markdownStyle(style string) glamouransi.StyleConfig {
+	cfg, color := styles.DarkStyleConfig, inlineCodeDark
+	if style == "light" {
+		cfg, color = styles.LightStyleConfig, inlineCodeLight
+	}
+	// cfg is a copy, but Color is a pointer into the shared style: replace
+	// the pointer, never write through it.
+	cfg.Code.Color = &color
+	return cfg
 }
 
 // indentLines is a fallback plain-text renderer used when glamour fails.

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/glamour/styles"
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/bluefunda/bluefunda-ai/internal/app"
@@ -188,5 +189,25 @@ func TestThemeSlashCommandSwitchesPalette(t *testing.T) {
 
 	if !reflect.DeepEqual(saved, []string{"light", "auto"}) {
 		t.Errorf("persisted = %v, want [light auto]", saved)
+	}
+}
+
+// Inline code in answers is blue, not glamour's red, in both themes, and
+// glamour's shared styles are left as they were.
+func TestInlineCodeIsBlue(t *testing.T) {
+	for style, want := range map[string]string{"dark": "38;5;" + inlineCodeDark, "light": "38;5;" + inlineCodeLight} {
+		out, err := glamourRender("run `go test ./...` first", 80, style)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out, "38;5;203") {
+			t.Errorf("%s: inline code still red:\n%q", style, out)
+		}
+		if !strings.Contains(out, want) {
+			t.Errorf("%s: inline code not drawn with %s:\n%q", style, want, out)
+		}
+	}
+	if c := styles.DarkStyleConfig.Code.Color; c == nil || *c != "203" {
+		t.Errorf("glamour's DarkStyleConfig was modified: %v", c)
 	}
 }

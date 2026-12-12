@@ -16,7 +16,7 @@ var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "�
 
 // View implements tea.Model — the top-level render function.
 func (m Model) View() string {
-	if !m.ready || m.width == 0 {
+	if !m.ready || m.width == 0 || m.input.editing {
 		return ""
 	}
 
@@ -59,6 +59,10 @@ func (m Model) View() string {
 		}
 		if q := m.renderQueued(); q != "" {
 			b.WriteString(q)
+			b.WriteByte('\n')
+		}
+		if x := m.renderInputExtras(); x != "" {
+			b.WriteString(x)
 			b.WriteByte('\n')
 		}
 		b.WriteString(m.renderInput())

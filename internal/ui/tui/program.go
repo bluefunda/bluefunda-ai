@@ -23,6 +23,13 @@ func Run(m Model) error {
 	// Inline mode, no mouse capture: finished messages are printed into the
 	// terminal's scrollback (see scrollback.go), so the terminal's own
 	// scrolling, search and text selection work on them, as in Claude Code.
+	// Prompt history and stash are saved per project (history.go).
+	project := m.cfg.WorkDir
+	if project == "" {
+		project, _ = os.Getwd()
+	}
+	m = m.withPersistentHistory(project)
+
 	p := tea.NewProgram(m)
 
 	finalModel, err := p.Run()

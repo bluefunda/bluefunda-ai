@@ -43,3 +43,30 @@ func TestToolsFlagRegistered(t *testing.T) {
 		}
 	}
 }
+
+func TestHideTaskAtDepthLimit(t *testing.T) {
+	all, err := tools.LocalToolSchemas()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(all, `"task"`) {
+		t.Fatal("local schemas have no task tool")
+	}
+
+	t.Setenv(tools.SubagentDepthEnv, "")
+	if got, dropped := hideTaskAtDepthLimit(all); got != all || dropped != nil {
+		t.Errorf("top-level session should keep the task tool")
+	}
+
+	t.Setenv(tools.SubagentDepthEnv, "1")
+	got, dropped := hideTaskAtDepthLimit(all)
+	if strings.Contains(got, `"task"`) || !strings.Contains(got, `"read_file"`) {
+		t.Errorf("subagent schemas = %s", got)
+	}
+	if !slices.Equal(dropped, []string{"task"}) {
+		t.Errorf("dropped = %q, want [task]", dropped)
+	}
+	if got, _ := hideTaskAtDepthLimit(""); got != "" {
+		t.Errorf("chat mode (no schemas) should stay empty")
+	}
+}

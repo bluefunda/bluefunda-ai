@@ -166,6 +166,20 @@ func restrictTools(schemas string, only []string) (string, []string, error) {
 	return tools.FilterSchemas(schemas, func(name string) bool { return keep[name] })
 }
 
+// hideTaskAtDepthLimit removes the task tool from schemas when this session
+// is a subagent at the depth limit, and returns the names it removed so they
+// can also be denied.
+func hideTaskAtDepthLimit(schemas string) (string, []string) {
+	if schemas == "" || tools.CanStartSubagents() {
+		return schemas, nil
+	}
+	filtered, dropped, err := tools.FilterSchemas(schemas, func(name string) bool { return name != "task" })
+	if err != nil {
+		return schemas, nil
+	}
+	return filtered, dropped
+}
+
 // loadAgentTypes registers the task tool's agent types: the built-ins, then
 // ~/.bai/agents/*.md, then <project>/.bai/agents/*.md (project wins). Files
 // that fail to parse are reported and skipped.
@@ -504,6 +518,15 @@ func runAgenticSession(args []string) error {
 		permDeny = append(permDeny, dropped...)
 		permSources = append(permSources, ruleSource{"--tools (hidden tools)", nil, dropped})
 		tools.SetTaskDisallowedTools(permDeny)
+	}
+
+	// --- Subagent depth limit ---
+	// A subagent at the depth limit gets no task tool: hidden so the model
+	// doesn't plan around it, and denied in case it is called anyway.
+	if filtered, dropped := hideTaskAtDepthLimit(toolSchemas); len(dropped) > 0 {
+		toolSchemas = filtered
+		permDeny = append(permDeny, dropped...)
+		permSources = append(permSources, ruleSource{"subagent depth limit", nil, dropped})
 	}
 
 	// --- Session persistence (#82) ---

@@ -102,3 +102,35 @@ func TestAgentCommandArgs(t *testing.T) {
 		t.Error("an unknown agent type should be an error")
 	}
 }
+
+func TestSubagentDepth(t *testing.T) {
+	for _, tc := range []struct {
+		env   string
+		depth int
+		can   bool
+	}{
+		{"", 0, true},
+		{"0", 0, true},
+		{"1", 1, false},
+		{"2", 2, false},
+		{"-1", 0, true},
+		{"junk", 0, true},
+	} {
+		t.Setenv(SubagentDepthEnv, tc.env)
+		if got := SubagentDepth(); got != tc.depth {
+			t.Errorf("env %q: depth = %d, want %d", tc.env, got, tc.depth)
+		}
+		if got := CanStartSubagents(); got != tc.can {
+			t.Errorf("env %q: CanStartSubagents = %v, want %v", tc.env, got, tc.can)
+		}
+	}
+}
+
+// A subagent at the depth limit is refused before any child process starts.
+func TestRunTask_RefusedAtDepthLimit(t *testing.T) {
+	t.Setenv(SubagentDepthEnv, "1")
+	_, err := RunTask(t.Context(), AgentType{}, "spawn more", t.TempDir(), 0, false)
+	if err == nil || !strings.Contains(err.Error(), "cannot start further subagents") {
+		t.Fatalf("err = %v, want depth-limit refusal", err)
+	}
+}

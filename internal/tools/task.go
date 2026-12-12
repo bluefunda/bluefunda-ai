@@ -8,12 +8,35 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
 const taskTimeout = 10 * time.Minute
+
+// SubagentDepthEnv tells a task child how deep it is in the subagent tree:
+// a session started by a user has no value (depth 0), and each task child
+// gets its parent's depth plus one.
+const SubagentDepthEnv = "BAI_SUBAGENT_DEPTH"
+
+// MaxSubagentDepth is how many generations of subagents a session may start.
+// Children run with --auto, so without a limit a subagent could start its
+// own auto-approved subagents without end, each with its own token budget.
+const MaxSubagentDepth = 1
+
+// SubagentDepth reports this process's depth in the subagent tree.
+func SubagentDepth() int {
+	n, err := strconv.Atoi(os.Getenv(SubagentDepthEnv))
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
+// CanStartSubagents reports whether this session may use the task tool.
+func CanStartSubagents() bool { return SubagentDepth() < MaxSubagentDepth }
 
 // taskDisallowed holds the parent session's deny rules, forwarded to every
 // task child as --disallowed-tools (#406). Set once at session start.
@@ -107,6 +130,11 @@ func taskArgs(agent AgentType, prompt string, maxTurns int, useWorktree bool) []
 // never blocks waiting for approval. Budget controls are NOT inherited from the
 // parent to avoid double-counting costs.
 func RunTask(ctx context.Context, agent AgentType, prompt, workDir string, maxTurns int, useWorktree bool) (string, error) {
+	// The session hides the task tool at the limit; this refuses a call
+	// that arrives anyway.
+	if !CanStartSubagents() {
+		return "", fmt.Errorf("subagents cannot start further subagents: do this work yourself")
+	}
 	self, err := os.Executable()
 	if err != nil {
 		self, err = exec.LookPath("bai")
@@ -124,6 +152,7 @@ func RunTask(ctx context.Context, agent AgentType, prompt, workDir string, maxTu
 	if workDir != "" {
 		cmd.Dir = workDir
 	}
+	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d", SubagentDepthEnv, SubagentDepth()+1))
 	// Never the terminal: the parent may be drawing a TUI there. Kept for
 	// the error if the child fails.
 	stderr := &tailBuffer{max: 2048}

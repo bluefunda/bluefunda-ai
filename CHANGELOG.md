@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.88.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.87.1...v1.88.0) (2026-12-12)
+
+
+### Features
+
+* **tools:** save oversized tool output to a file the model can read ([#503](https://github.com/bluefunda/bluefunda-ai/issues/503)) ([a9d565d](https://github.com/bluefunda/bluefunda-ai/commit/a9d565da5c6e714783c6cae5568326e358946d59))
+
 ## [1.87.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.87.0...v1.87.1) (2026-12-12)
 
 

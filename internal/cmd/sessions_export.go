@@ -179,4 +179,3 @@ func renderMarkdown(info session.Info, msgs []session.Message) string {
 
 	return sb.String()
 }
-

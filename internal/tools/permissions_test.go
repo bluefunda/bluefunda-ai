@@ -13,12 +13,12 @@ func TestCheckPermissions(t *testing.T) {
 	webSafe := `{"url":"https://pkg.go.dev/fmt"}`
 
 	tests := []struct {
-		name      string
-		allow     []string
-		deny      []string
-		toolName  string
-		argsJSON  string
-		want      PermissionAction
+		name     string
+		allow    []string
+		deny     []string
+		toolName string
+		argsJSON string
+		want     PermissionAction
 	}{
 		// Empty lists → default (no change to existing behaviour)
 		{"empty lists bash", nil, nil, "bash", bashGit, PermitDefault},

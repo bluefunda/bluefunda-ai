@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.89.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.88.1...v1.89.0) (2026-12-12)
+
+
+### Features
+
+* **tui:** code blocks as tinted panels, inline code in blue ([#506](https://github.com/bluefunda/bluefunda-ai/issues/506)) ([81d0b82](https://github.com/bluefunda/bluefunda-ai/commit/81d0b8205e2429c336cb5ddde6f865faef5ede6c))
+
 ## [1.88.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.88.0...v1.88.1) (2026-12-12)
 
 

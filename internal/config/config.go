@@ -56,6 +56,70 @@ type Config struct {
 	// no silent opt-out. Only an explicit `bai config set update.check
 	// false` sets a non-nil false.
 	UpdateCheck *bool `yaml:"update_check,omitempty"`
+
+	// Theme is the chat TUI color theme: "auto" (follow the terminal
+	// background; also the meaning of empty), "light" or "dark". Set by
+	// /theme; the BAI_THEME env var overrides it.
+	Theme string `yaml:"theme,omitempty"`
+}
+
+// ValidTheme reports whether s is a theme value config accepts.
+func ValidTheme(s string) bool {
+	switch s {
+	case "auto", "light", "dark":
+		return true
+	}
+	return false
+}
+
+// SaveTheme sets the theme key in the config file and leaves everything
+// else in it as written (no defaults, env or project values are folded in,
+// and tokens are not re-encoded), creating the file if needed.
+func SaveTheme(theme string) error {
+	if !ValidTheme(theme) {
+		return fmt.Errorf("invalid theme %q — want auto, light or dark", theme)
+	}
+	path, err := configPath()
+	if err != nil {
+		return err
+	}
+	var doc yaml.Node
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		if err := yaml.Unmarshal(data, &doc); err != nil {
+			return fmt.Errorf("parse config: %w", err)
+		}
+	case !os.IsNotExist(err):
+		return fmt.Errorf("read config: %w", err)
+	}
+	if doc.Kind == 0 {
+		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}}
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return fmt.Errorf("parse config: %s is not a mapping", path)
+	}
+	value := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: theme}
+	replaced := false
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "theme" {
+			root.Content[i+1] = value
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "theme"}, value)
+	}
+	out, err := yaml.Marshal(&doc)
+	if err != nil {
+		return fmt.Errorf("marshal config: %w", err)
+	}
+	if err := os.WriteFile(path, out, 0600); err != nil {
+		return fmt.Errorf("write config: %w", err)
+	}
+	return nil
 }
 
 // UpdateCheckEnabled reports the effective update.check setting.

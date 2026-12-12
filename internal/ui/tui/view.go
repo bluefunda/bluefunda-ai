@@ -276,7 +276,7 @@ func renderMixed(content string, width int, th Theme) string {
 				sb.WriteString(body)
 				continue
 			}
-			rendered, err := glamourRender(body, width)
+			rendered, err := glamourRender(body, width, th.GlamourStyle)
 			if err != nil || rendered == "" {
 				rendered = indentLines(body, "  ")
 			}
@@ -522,22 +522,34 @@ func (m Model) renderFooter() string {
 //  Markdown rendering
 // ──────────────────────────────────────────────
 
-// glamourRenderer is a lazily-initialised per-width renderer cache.
-var glamourRendererCache = map[int]*glamour.TermRenderer{}
+// glamourKey identifies a cached renderer: one per style and width.
+type glamourKey struct {
+	style string
+	width int
+}
 
-func glamourRender(content string, width int) (string, error) {
-	r, ok := glamourRendererCache[width]
+// glamourRendererCache is a lazily-initialised renderer cache.
+var glamourRendererCache = map[glamourKey]*glamour.TermRenderer{}
+
+// glamourRender renders markdown with the named glamour style ("dark" or
+// "light", from Theme.GlamourStyle).
+func glamourRender(content string, width int, style string) (string, error) {
+	if style == "" {
+		style = "dark"
+	}
+	key := glamourKey{style: style, width: width}
+	r, ok := glamourRendererCache[key]
 	if !ok {
 		var err error
 		r, err = glamour.NewTermRenderer(
-			glamour.WithStylePath("dark"),
+			glamour.WithStylePath(style),
 			glamour.WithWordWrap(width),
 			glamour.WithEmoji(),
 		)
 		if err != nil {
 			return "", err
 		}
-		glamourRendererCache[width] = r
+		glamourRendererCache[key] = r
 	}
 	return r.Render(content)
 }

@@ -39,6 +39,10 @@ type Identity struct {
 	// Empty keeps the default palette.
 	Accent     string
 	AccentBold string
+	// AccentLight / AccentBoldLight are the accent colours on light terminal
+	// backgrounds. Empty uses Accent for both.
+	AccentLight     string
+	AccentBoldLight string
 }
 
 // Bai is the identity of the bai CLI.

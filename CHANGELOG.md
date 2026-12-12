@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.86.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.85.1...v1.86.0) (2026-12-12)
+
+
+### Features
+
+* **tui:** edit diffs, light theme, history search, notifications and /btw ([#498](https://github.com/bluefunda/bluefunda-ai/issues/498)) ([350b053](https://github.com/bluefunda/bluefunda-ai/commit/350b053a4412ee9689b189c838eaaccc9eda6365))
+
 ## [1.85.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.85.0...v1.85.1) (2026-12-12)
 
 

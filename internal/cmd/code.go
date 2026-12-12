@@ -662,6 +662,10 @@ func runAgenticSession(args []string) error {
 		pendingMu    sync.Mutex
 		pendingShell []string
 	)
+	// snap is the history as of the last change, for /btw and the footer's
+	// context gauge, which run while a turn owns history.
+	snap := &historySnapshot{}
+	snap.publish(history)
 
 	submitFn := func(cid, mdl, input string, isNew bool) <-chan tui.StreamEvent {
 		// Background runs start only from /agent, never on the model's own
@@ -706,12 +710,14 @@ func runAgenticSession(args []string) error {
 			pendingMu.Unlock()
 			checkpoints.Begin(input, userMsg, len(history))
 			history = append(history, codeMessage{Role: "user", Content: userMsg})
+			snap.publish(history)
 			newHistory, loopErr := agenticLoopTUI(
 				conn, cfg, cid, mdl, currentSchemas,
 				history, isFirstTurn && isNew, permAllow, permDeny, currentAutoApply, currentPlanMode, sessionAllow,
 				maxTurnsState, maxContextTokens, maxBudgetUSD, sessPath, auditLog, hookRunner, mcpMgr, pluginMgr, p, ch,
 			)
 			history = newHistory
+			snap.publish(history)
 			turns++
 			isFirstTurn = false
 			// Persist session after every turn (#82).
@@ -756,6 +762,7 @@ func runAgenticSession(args []string) error {
 			return "", err
 		}
 		history = compacted
+		snap.publish(history)
 		session.Save(sessPath, toSessionMsgs(history)) //nolint:errcheck
 		return fmt.Sprintf("Compacted the conversation into a summary: ~%s → ~%s tokens.",
 			humanTokens(before), humanTokens(estimateTokens(history))), nil
@@ -814,6 +821,7 @@ func runAgenticSession(args []string) error {
 				return "", errTurnRunning
 			}
 			defer turnMu.Unlock()
+			defer func() { snap.publish(history) }()
 			return rewind(checkpoints, &history, turn, code, chat, func() {
 				session.Save(sessPath, toSessionMsgs(history)) //nolint:errcheck
 			})
@@ -843,6 +851,13 @@ func runAgenticSession(args []string) error {
 			return lines
 		},
 		DisableUpdateCheck: !cfg.UpdateCheckEnabled(),
+		Notifications:      cfg.NotificationMode(),
+		BtwFn: func(mdl, question string) (string, error) {
+			return askBtw(conn, mdl, snap.get(), question)
+		},
+		ContextFn: func() (used, limit int) {
+			return snap.estimate(), maxContextTokens
+		},
 		AccountFn: func() (*tui.AccountInfo, error) {
 			ctx, cancel := caigrpc.ContextWithTimeout()
 			defer cancel()

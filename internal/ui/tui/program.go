@@ -23,7 +23,8 @@ func Run(m Model) error {
 	// Inline mode, no mouse capture: finished messages are printed into the
 	// terminal's scrollback (see scrollback.go), so the terminal's own
 	// scrolling, search and text selection work on them, as in Claude Code.
-	p := tea.NewProgram(m)
+	// Focus reports tell attention.go whether to notify.
+	p := tea.NewProgram(m, tea.WithReportFocus())
 
 	finalModel, err := p.Run()
 	if err != nil {

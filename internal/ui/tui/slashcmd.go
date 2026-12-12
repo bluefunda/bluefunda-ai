@@ -33,6 +33,7 @@ var builtinCommands = []SlashCommand{
 	{Name: "/model", Description: "Show or switch the active model  /model gpt-4"},
 	{Name: "/copy", Description: "Copy the last response, /copy <n> for an earlier one, /copy code [n] for a code block"},
 	{Name: "/retry", Description: "Resend the last message, replacing the response  /retry --model gpt-4"},
+	{Name: "/btw", Description: "Ask a quick side question, even mid-turn; no tools, not added to the conversation"},
 	{Name: "/sessions", Description: "List recent sessions"},
 	{Name: "/resume", Description: "Resume a session by ID or number  /resume 2"},
 	{Name: "/code", Description: "Switch to code mode and load file system tools"},

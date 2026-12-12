@@ -275,6 +275,7 @@ func runChatSession(chatID, initialPrompt, model, mcpServer string) error {
 		IsResume:           isResume,
 		CustomCommands:     loadCustomSlashCommands("."),
 		DisableUpdateCheck: !cfg.UpdateCheckEnabled(),
+		Notifications:      cfg.NotificationMode(),
 		ListSessionsFn: func() ([]tui.SessionInfo, error) {
 			ctx, cancel := caigrpc.ContextWithTimeout()
 			defer cancel()

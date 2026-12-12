@@ -47,6 +47,7 @@ type Theme struct {
 
 	// Code blocks
 	CodeBg    lipgloss.Color
+	CodePanel lipgloss.Color // tint behind code blocks in answers
 	CodeLang  lipgloss.Style
 	CodeBlock lipgloss.Style
 
@@ -111,6 +112,7 @@ func NewTheme(dark bool) Theme {
 		DiffAdd:    p.DiffAdd,
 		DiffRemove: p.DiffRemove,
 		CodeBg:     codeBg,
+		CodePanel:  p.CodePanel,
 	}
 
 	t.UserLabel = lipgloss.NewStyle().

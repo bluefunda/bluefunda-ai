@@ -318,7 +318,7 @@ func (s *snapshotter) restore(tree string) ([]string, error) {
 		// Check the files out of the snapshot through a scratch index, so
 		// the snapshot index keeps its file stat cache.
 		idx := filepath.Join(s.gitDir, "restore-index")
-		defer os.Remove(idx)
+		defer func() { _ = os.Remove(idx) }()
 		env := []string{"GIT_INDEX_FILE=" + idx}
 		ctx := context.Background()
 		if _, err := s.git(ctx, env, "read-tree", tree); err != nil {

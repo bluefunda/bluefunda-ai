@@ -126,6 +126,20 @@ For local, single-user development, `abaper serve --allow-static-sap` serves hea
 active system from `~/.abaper/systems.json` (or `--system <name>`, or `SAP_HOST`/`SAP_USERNAME`/`SAP_PASSWORD`/
 `SAP_CLIENT`). It logs a warning and listens on `127.0.0.1` only. Never use it for a server other people can reach.
 
+### ABAPer in Claude Code (MCP)
+
+[abaper-mcp](https://github.com/bluefunda/abaper-mcp) exposes ABAPer's SAP tools to Claude Code (and other MCP
+clients), backed by a local `abaper serve --allow-static-sap`. One command installs `abaper` (if missing) and
+`abaper-mcp`, and registers them with Claude Code (macOS, Linux, WSL):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/bluefunda/abaper-mcp/main/install-claude-code.sh | sh
+abaper system add --host https://my-sap:44300 -u USER --client 100   # once; prompts for the password
+```
+
+Then run `/mcp` in a new Claude Code session. For manual setup, building from source, and the installer's options,
+see the [abaper-mcp README](https://github.com/bluefunda/abaper-mcp#readme).
+
 ---
 
 ## Install
@@ -192,6 +206,7 @@ ABAPer is available across multiple clients — all share the same backend and A
 | **Go SDK** | **this repo** (`lib/`) | Embedding ADT operations in Go |
 | **Web IDE** | [abaper-editor](https://github.com/bluefunda/abaper-editor) | Browser-based editing, no install |
 | **VS Code** | [abaper-vscode](https://github.com/bluefunda/abaper-vscode) | VS Code users |
+| **Claude Code (MCP)** | [abaper-mcp](https://github.com/bluefunda/abaper-mcp) | Using ABAPer's SAP tools from Claude Code or other MCP clients |
 
 ---
 

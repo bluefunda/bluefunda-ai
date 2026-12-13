@@ -262,6 +262,7 @@ Releases are automated via [Release Please](https://github.com/googleapis/releas
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Security:** report vulnerabilities via [SECURITY.md](SECURITY.md)
 - **SAP / ABAP developers:** see [abaper](abaper/) — the same agent, specialized for ABAP
+- **ABAPer in Claude Code:** [abaper-mcp](https://github.com/bluefunda/abaper-mcp) — see [setup](abaper/README.md#abaper-in-claude-code-mcp)
 - **Change and release management:** `bai requests` — BlueRequests change requests, events and A4H sessions
 
 ## License

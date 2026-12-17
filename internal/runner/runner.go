@@ -61,6 +61,9 @@ type Runner struct {
 	Coverage func(ctx context.Context, repo string) float64
 	// TokenRefresh is how often a run's token file is refreshed.
 	TokenRefresh time.Duration
+	// SessionDir is where bai saved its session for a run in repo (nil:
+	// under Env's HOME, as bai does). Tests replace it.
+	SessionDir func(repo string) string
 }
 
 // RunAgent clones in.Repo at in.Base, creates in.Branch, runs bai on
@@ -167,6 +170,12 @@ func (r *Runner) RunAgent(ctx context.Context, in Input) (Result, error) {
 		return Result{}, fail(ErrPushFailed, "push "+in.Branch+" (it may already exist)", err, out)
 	}
 	res.Pushed, res.Changed = true, changed
+	// The conversation, for bai teleport. Best effort: the branch is pushed
+	// either way, and teleport falls back to the run's summary.
+	heartbeat(ctx, "saving the conversation")
+	if err := r.saveTranscript(ctx, g, dir, repo, in.Branch); err != nil && activity.IsActivity(ctx) {
+		activity.GetLogger(ctx).Warn("transcript not saved", "repo", in.Repo, "branch", in.Branch, "error", err)
+	}
 	return res, nil
 }
 
@@ -540,11 +549,16 @@ func allowedPath(p string, allowed []string) bool {
 type git struct{ token string }
 
 func (g git) run(ctx context.Context, dir string, args ...string) (string, error) {
+	return g.runEnv(ctx, dir, nil, args...)
+}
+
+// runEnv is run with env added to git's environment (e.g. GIT_INDEX_FILE).
+func (g git) runEnv(ctx context.Context, dir string, env []string, args ...string) (string, error) {
 	auth := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + g.token))
 	full := append([]string{"-c", "http.extraHeader=Authorization: Basic " + auth}, args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0"), env...)
 	out, err := cmd.CombinedOutput()
 	return strings.ReplaceAll(string(out), g.token, "***"), err
 }

@@ -25,6 +25,13 @@ if grep -rq "ghs_runtoken123" .git/config 2>/dev/null || env | grep -q "ghs_runt
   echo '{"type":"error","error":"github token leaked to the agent"}'; exit 1
 fi
 echo '{"type":"tool_use","name":"read_file"}'
+if [ -n "$FAKE_SESSION_DIR" ]; then
+  mkdir -p "$FAKE_SESSION_DIR"
+  printf '%s\n' '{"role":"user","content":"Update the docs"}' \
+    '{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"README.md\"}"}}]}' \
+    '{"role":"tool","content":"# api with token ghp_abcdefghijklmnopqrstuvwxyz0123","tool_call_id":"c1"}' \
+    '{"role":"assistant","content":"Updated README.md"}' > "$FAKE_SESSION_DIR/s-$$.jsonl"
+fi
 case "$FAKE_ACTION" in
   readme)  echo "updated" >> README.md; echo '{"type":"text","text":"Updated README.md"}' ;;
   newfile) echo "# Agents" > AGENTS.md; echo '{"type":"text","text":"Added AGENTS.md"}' ;;
@@ -83,14 +90,17 @@ func newFixture(t *testing.T, action string) *fixture {
 	if err := os.Mkdir(work, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	sessions := filepath.Join(root, "sessions")
 	return &fixture{
 		origin: origin,
 		r: &Runner{
 			WorkDir:   work,
 			Bai:       bai,
 			GitHubURL: "file://" + filepath.Join(root, "gh"),
-			Env:       []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "FAKE_ACTION=" + action},
-			Token:     func(context.Context) (string, error) { return "bf-access-token", nil },
+			Env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "FAKE_ACTION=" + action,
+				"FAKE_SESSION_DIR=" + sessions},
+			Token:      func(context.Context) (string, error) { return "bf-access-token", nil },
+			SessionDir: func(string) string { return sessions },
 		},
 	}
 }

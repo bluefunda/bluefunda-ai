@@ -359,6 +359,9 @@ message StartAgentRunRequest {
   // coverage_goal: Go test coverage in percent to reach in rounds; 0: none.
   double coverage_goal = 12;
   int32 max_rounds = 13;
+  // no_pull_request: push each repo's branch and stop there (status pushed),
+  // for bai teleport to pick up locally. Same field as cai-bff's bff.proto.
+  bool no_pull_request = 14;
 }
 
 message StartAgentRunResponse {
@@ -379,6 +382,9 @@ message AgentRunSummary {
   string prompt = 5;
   int64 started_at = 6; // unix seconds
   int64 closed_at = 7;  // unix seconds; 0 while running
+  // branch every repo's run pushes (bai teleport checks it out). Empty for
+  // runs started before it was recorded. Same field as cai-bff's bff.proto.
+  string branch = 8;
 }
 
 message ListAgentRunsResponse {

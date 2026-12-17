@@ -2770,8 +2770,11 @@ type StartAgentRunRequest struct {
 	// timeout_minutes bounds one round (default 45, max 180).
 	TimeoutMinutes int32 `protobuf:"varint,11,opt,name=timeout_minutes,json=timeoutMinutes,proto3" json:"timeout_minutes,omitempty"`
 	// coverage_goal: Go test coverage in percent to reach in rounds; 0: none.
-	CoverageGoal  float64 `protobuf:"fixed64,12,opt,name=coverage_goal,json=coverageGoal,proto3" json:"coverage_goal,omitempty"`
-	MaxRounds     int32   `protobuf:"varint,13,opt,name=max_rounds,json=maxRounds,proto3" json:"max_rounds,omitempty"`
+	CoverageGoal float64 `protobuf:"fixed64,12,opt,name=coverage_goal,json=coverageGoal,proto3" json:"coverage_goal,omitempty"`
+	MaxRounds    int32   `protobuf:"varint,13,opt,name=max_rounds,json=maxRounds,proto3" json:"max_rounds,omitempty"`
+	// no_pull_request: push each repo's branch and stop there (status pushed),
+	// for bai teleport to pick up locally. Same field as cai-bff's bff.proto.
+	NoPullRequest bool `protobuf:"varint,14,opt,name=no_pull_request,json=noPullRequest,proto3" json:"no_pull_request,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2897,6 +2900,13 @@ func (x *StartAgentRunRequest) GetMaxRounds() int32 {
 	return 0
 }
 
+func (x *StartAgentRunRequest) GetNoPullRequest() bool {
+	if x != nil {
+		return x.NoPullRequest
+	}
+	return false
+}
+
 type StartAgentRunResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -2997,12 +3007,15 @@ type AgentRunSummary struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// status: running, completed, failed, canceled, terminated, timed_out.
-	Status        string   `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
-	AgentType     string   `protobuf:"bytes,3,opt,name=agent_type,json=agentType,proto3" json:"agent_type,omitempty"`
-	Repos         []string `protobuf:"bytes,4,rep,name=repos,proto3" json:"repos,omitempty"`
-	Prompt        string   `protobuf:"bytes,5,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	StartedAt     int64    `protobuf:"varint,6,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"` // unix seconds
-	ClosedAt      int64    `protobuf:"varint,7,opt,name=closed_at,json=closedAt,proto3" json:"closed_at,omitempty"`    // unix seconds; 0 while running
+	Status    string   `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	AgentType string   `protobuf:"bytes,3,opt,name=agent_type,json=agentType,proto3" json:"agent_type,omitempty"`
+	Repos     []string `protobuf:"bytes,4,rep,name=repos,proto3" json:"repos,omitempty"`
+	Prompt    string   `protobuf:"bytes,5,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	StartedAt int64    `protobuf:"varint,6,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"` // unix seconds
+	ClosedAt  int64    `protobuf:"varint,7,opt,name=closed_at,json=closedAt,proto3" json:"closed_at,omitempty"`    // unix seconds; 0 while running
+	// branch every repo's run pushes (bai teleport checks it out). Empty for
+	// runs started before it was recorded. Same field as cai-bff's bff.proto.
+	Branch        string `protobuf:"bytes,8,opt,name=branch,proto3" json:"branch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3084,6 +3097,13 @@ func (x *AgentRunSummary) GetClosedAt() int64 {
 		return x.ClosedAt
 	}
 	return 0
+}
+
+func (x *AgentRunSummary) GetBranch() string {
+	if x != nil {
+		return x.Branch
+	}
+	return ""
 }
 
 type ListAgentRunsResponse struct {
@@ -3635,7 +3655,7 @@ const file_bff_proto_rawDesc = "" +
 	"\x0ebilling_period\x18\x05 \x01(\tR\rbillingPeriod\x12\x1a\n" +
 	"\bfeatures\x18\x06 \x03(\tR\bfeatures\x12*\n" +
 	"\x11daily_token_limit\x18\a \x01(\x03R\x0fdailyTokenLimit\x12.\n" +
-	"\x13monthly_token_limit\x18\b \x01(\x03R\x11monthlyTokenLimit\"\xec\x02\n" +
+	"\x13monthly_token_limit\x18\b \x01(\x03R\x11monthlyTokenLimit\"\x94\x03\n" +
 	"\x14StartAgentRunRequest\x12\x14\n" +
 	"\x05repos\x18\x01 \x03(\tR\x05repos\x12\x16\n" +
 	"\x06prompt\x18\x02 \x01(\tR\x06prompt\x12\x1d\n" +
@@ -3652,12 +3672,13 @@ const file_bff_proto_rawDesc = "" +
 	"\x0ftimeout_minutes\x18\v \x01(\x05R\x0etimeoutMinutes\x12#\n" +
 	"\rcoverage_goal\x18\f \x01(\x01R\fcoverageGoal\x12\x1d\n" +
 	"\n" +
-	"max_rounds\x18\r \x01(\x05R\tmaxRounds\"?\n" +
+	"max_rounds\x18\r \x01(\x05R\tmaxRounds\x12&\n" +
+	"\x0fno_pull_request\x18\x0e \x01(\bR\rnoPullRequest\"?\n" +
 	"\x15StartAgentRunResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06branch\x18\x02 \x01(\tR\x06branch\",\n" +
 	"\x14ListAgentRunsRequest\x12\x14\n" +
-	"\x05limit\x18\x01 \x01(\x05R\x05limit\"\xc2\x01\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\"\xda\x01\n" +
 	"\x0fAgentRunSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1d\n" +
@@ -3667,7 +3688,8 @@ const file_bff_proto_rawDesc = "" +
 	"\x06prompt\x18\x05 \x01(\tR\x06prompt\x12\x1d\n" +
 	"\n" +
 	"started_at\x18\x06 \x01(\x03R\tstartedAt\x12\x1b\n" +
-	"\tclosed_at\x18\a \x01(\x03R\bclosedAt\"D\n" +
+	"\tclosed_at\x18\a \x01(\x03R\bclosedAt\x12\x16\n" +
+	"\x06branch\x18\b \x01(\tR\x06branch\"D\n" +
 	"\x15ListAgentRunsResponse\x12+\n" +
 	"\x04runs\x18\x01 \x03(\v2\x17.bff.v1.AgentRunSummaryR\x04runs\"$\n" +
 	"\x12GetAgentRunRequest\x12\x0e\n" +

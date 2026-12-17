@@ -55,13 +55,26 @@ func Dir(cwd string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	hash := fmt.Sprintf("%x", md5.Sum([]byte(cwd)))[:8]
-	dir := filepath.Join(home, app.Current().Dir, "sessions", hash)
+	dir := DirFor(home, app.Current().Dir, cwd)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "", err
 	}
 	return dir, nil
 }
+
+// DirFor is the session directory of cwd for an app whose settings live in
+// home/appDir (".bai"), without creating it: where a bai run with that HOME
+// in cwd saves its sessions. bai-runner reads a run's transcript from it.
+func DirFor(home, appDir, cwd string) string {
+	hash := fmt.Sprintf("%x", md5.Sum([]byte(cwd)))[:8]
+	return filepath.Join(home, appDir, "sessions", hash)
+}
+
+// RemoteRef is the hidden git ref where bai-runner keeps a remote run's
+// conversation, next to the branch it pushed (refs/bai/sessions/<branch>):
+// one round-<n>.jsonl per round. It is no branch, so it shows in no branch
+// list or pull request; bai teleport fetches it to resume the conversation.
+func RemoteRef(branch string) string { return "refs/bai/sessions/" + branch }
 
 // Path returns the full path for a session file.
 func Path(cwd, sessionID string) (string, error) {

@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 
@@ -10,6 +12,7 @@ import (
 
 	pb "github.com/bluefunda/bluefunda-ai/api/proto/bff"
 	caigrpc "github.com/bluefunda/bluefunda-ai/internal/grpc"
+	"github.com/bluefunda/bluefunda-ai/internal/session"
 )
 
 // Remote sessions, as in Claude Code: `bai --remote "task"` runs the task on
@@ -164,8 +167,109 @@ func runTeleport(_ *cobra.Command, args []string) error {
 	if !teleportChat {
 		return nil
 	}
+	// The run's own conversation, when bai-runner saved it: resume it as a
+	// local session, as Claude Code's teleport does. Otherwise start from the
+	// run's task and summary.
+	if msgs, err := loadRunTranscript(".", branch); err == nil && len(msgs) > 0 {
+		id, err := saveTeleportSession(resp.GetRun().GetId(), msgs)
+		if err == nil {
+			fmt.Printf("✓ Resuming the run's conversation (%d messages).\n", len(msgs))
+			rootResume = id
+			return runDefault(rootCmd, []string{fmt.Sprintf(
+				"I'm continuing this conversation here, on branch %s (now checked out). "+
+					"Tell me briefly where things stand and what may be left, then wait for what I want next.", branch)})
+		}
+	}
 	rootNew = true
 	return runDefault(rootCmd, []string{teleportPrompt(resp.GetRun(), repo)})
+}
+
+// loadRunTranscript fetches the conversation bai-runner saved for branch
+// (session.RemoteRef: round-1.jsonl, round-2.jsonl, …) and returns its
+// rounds in order, as one conversation.
+func loadRunTranscript(dir, branch string) ([]session.Message, error) {
+	ref := session.RemoteRef(branch)
+	g := func(args ...string) (string, error) {
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+		return string(out), err
+	}
+	if out, err := g("fetch", "-q", "origin", "+"+ref+":"+ref); err != nil {
+		return nil, fmt.Errorf("no saved conversation: %s", strings.TrimSpace(out))
+	}
+	names, err := g("ls-tree", "--name-only", ref)
+	if err != nil {
+		return nil, fmt.Errorf("list %s: %s", ref, strings.TrimSpace(names))
+	}
+	rounds := map[int]string{}
+	for _, name := range strings.Fields(names) {
+		var n int
+		if _, err := fmt.Sscanf(name, "round-%d.jsonl", &n); err == nil && n > 0 {
+			rounds[n] = name
+		}
+	}
+	var msgs []session.Message
+	for n := 1; n <= len(rounds); n++ {
+		name, ok := rounds[n]
+		if !ok {
+			break
+		}
+		body, err := g("show", ref+":"+name)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %s", name, strings.TrimSpace(body))
+		}
+		for _, line := range strings.Split(body, "\n") {
+			var m session.Message
+			if json.Unmarshal([]byte(line), &m) == nil && m.Role != "" {
+				msgs = append(msgs, m)
+			}
+		}
+	}
+	return msgs, nil
+}
+
+// resumeMessages turns a run's transcript into a session a local bai can
+// resume: the user's and assistant's words, with each assistant turn's tool
+// calls named in it. Tool results and system context are left out: the new
+// session builds its own context, and the files are on the branch.
+func resumeMessages(msgs []session.Message) []session.Message {
+	var out []session.Message
+	for _, m := range msgs {
+		switch m.Role {
+		case "user":
+			if strings.TrimSpace(m.Content) != "" {
+				out = append(out, session.Message{Role: "user", Content: m.Content})
+			}
+		case "assistant":
+			content := strings.TrimSpace(m.Content)
+			if len(m.ToolCalls) > 0 {
+				names := make([]string, 0, len(m.ToolCalls))
+				for _, c := range m.ToolCalls {
+					names = append(names, c.Function.Name)
+				}
+				used := "[used: " + strings.Join(names, ", ") + "]"
+				content = strings.TrimSpace(content + "\n" + used)
+			}
+			if content != "" {
+				out = append(out, session.Message{Role: "assistant", Content: content})
+			}
+		}
+	}
+	return out
+}
+
+// saveTeleportSession stores the run's conversation as a local session of
+// this folder, for --resume, and returns its ID.
+func saveTeleportSession(runID string, msgs []session.Message) (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	id := "teleport-" + runID
+	path, err := session.Path(cwd, id)
+	if err != nil {
+		return "", err
+	}
+	return id, session.Save(path, resumeMessages(msgs))
 }
 
 // checkoutRunBranch fetches branch from origin and switches to it in dir,

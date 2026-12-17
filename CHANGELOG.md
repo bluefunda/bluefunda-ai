@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.91.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.90.1...v1.91.0) (2026-12-17)
+
+
+### Features
+
+* bai --remote and bai teleport, like Claude Code's remote sessions ([#519](https://github.com/bluefunda/bluefunda-ai/issues/519)) ([e427968](https://github.com/bluefunda/bluefunda-ai/commit/e4279684971a5577b0a4d7040099393fa42f7761))
+
 ## [1.90.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.90.0...v1.90.1) (2026-12-12)
 
 

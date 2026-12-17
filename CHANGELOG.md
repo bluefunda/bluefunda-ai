@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.92.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.91.0...v1.92.0) (2026-12-17)
+
+
+### Features
+
+* bai teleport resumes the remote run's conversation ([#521](https://github.com/bluefunda/bluefunda-ai/issues/521)) ([b161929](https://github.com/bluefunda/bluefunda-ai/commit/b1619291f4b37dbf40a01a4cc7de2ebdc2ed9039))
+
 ## [1.91.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.90.1...v1.91.0) (2026-12-17)
 
 

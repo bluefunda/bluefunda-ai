@@ -69,6 +69,8 @@ var rootCmd = &cobra.Command{
   bai --think                        extended thinking mode
   bai --auto "add godoc to exports"  auto-approve all tool calls
   bai -c                             resume most recent session
+  bai --remote "add tests for x.go"  run it on the server; a branch, no PR
+  bai teleport <id>                  continue a remote run here
   bai login                          sign in`,
 	Args: cobra.ArbitraryArgs,
 	RunE: runDefault,
@@ -89,6 +91,9 @@ func runDefault(cmd *cobra.Command, args []string) error {
 		fmt.Println("  bai login     sign in with your BlueFunda account")
 		fmt.Println("  bai doctor    check configuration and connectivity")
 		return nil
+	}
+	if rootRemote {
+		return runRemote(args)
 	}
 	// Sync root flags → shared code vars so the agentic loop can read them.
 	codeModel = rootModel

@@ -273,8 +273,13 @@ func printAgentRun(w io.Writer, r *pb.GetAgentRunResponse) {
 	if run.GetPrompt() != "" {
 		fmt.Fprintf(w, "  %s\n", run.GetPrompt())
 	}
+	pushed := false
 	for _, repo := range r.GetRepos() {
 		fmt.Fprintf(w, "  %s\n", agentRepoLine(repo))
+		pushed = pushed || repo.GetStatus() == "pushed"
+	}
+	if pushed && run.GetStatus() != "running" {
+		fmt.Fprintf(w, "  Branch %s is pushed. Continue here: bai teleport %s\n", run.GetBranch(), run.GetId())
 	}
 	if run.GetStatus() == "running" && len(r.GetRepos()) == 0 {
 		fmt.Fprintln(w, "  starting…")

@@ -40,6 +40,8 @@ bai --think "design a retry strategy" # extended reasoning for hard problems
 bai --auto "add godoc to all exports" # auto-approve tool calls
 bai --worktree "try a risky refactor" # run in an isolated git worktree
 bai -c                                # resume your most recent session
+bai --remote "add tests for x.go"     # run it on the server (see Remote sessions)
+bai teleport <id>                     # continue a remote run here
 ```
 
 Inside a session, type `/` for slash commands — `/model` to switch models, `/clear` to reset, `/help` for the rest. `Enter` sends, `Ctrl+C` interrupts the current turn (or quits when idle), `Ctrl+D` quits.
@@ -79,6 +81,33 @@ bai agent status <id> --watch         # progress per repo, then the PR link
 bai agent cancel <id>
 ```
 
+### Remote sessions: `bai --remote` and `bai teleport`
+
+Like Claude Code's remote sessions: hand a task to the server, close the
+laptop, and pick it up later on any machine with the code **and the
+conversation**.
+
+```bash
+cd ~/src/my-service
+bai --remote "add tests for merge.go"   # runs on the server; pushes a bai/… branch, no PR
+bai sessions --remote                   # your remote runs and their status
+bai agent status <id>                   # per repo: pushed, then "Continue here: bai teleport <id>"
+bai teleport <id>                       # check out the branch here and resume the run's conversation
+```
+
+- **Where it runs:** on BlueFunda's servers, from the repo as it is on GitHub
+  (push your local work first if the task needs it). Add `--pr` to also open
+  a pull request at the end.
+- **Teleport** fetches the run's branch, checks it out in the current repo
+  (refusing uncommitted changes) and opens a normal `bai` session on the run's
+  conversation, so you continue where it stopped. Nothing is pushed until you
+  push. `--chat=false` only checks the branch out.
+- **The conversation** is saved by the server next to the branch, in the
+  hidden ref `refs/bai/sessions/<branch>` (no branch, no PR; same access as the
+  code; secrets masked). Runs from before v1.92 start from their task and
+  summary instead.
+- Same one-time setup as `/agent`: `bai github connect`.
+
 **Scrolling and copying:** scroll the conversation with the mouse wheel, `PgUp`/`PgDn`, or arrow keys. To copy text, hold **Shift** while clicking and dragging — this hands selection back to the terminal when mouse-scroll mode is active.
 
 Scaffold project-level config and conventions once:
@@ -97,7 +126,11 @@ bai init        # creates .bai/ for the current project
 | `bai login` / `logout` | Sign in / out via browser (OAuth device flow) |
 | `bai doctor` | Check configuration and connectivity |
 | `bai init` | Scaffold `.bai/` config for a project |
-| `bai sessions` | List past sessions; resume with `-c` or `--resume` |
+| `bai sessions` | List past sessions; resume with `-c` or `--resume`. `--remote` lists your remote runs |
+| `bai --remote "task"` | Run a task on the server; it pushes a `bai/…` branch (no PR) |
+| `bai teleport <id>` | Continue a remote run here: its branch and its conversation |
+| `bai agent` | Background agent runs from the shell: `run`, `list`, `status`, `cancel` |
+| `bai github connect` | Connect your GitHub account (needed for remote and background runs) |
 | `bai chat` | Manage named chat sessions (list, start, history, title, stop) |
 | `bai model list` | List available LLM models |
 | `bai mcp` | Connect and manage MCP tool integrations |
@@ -108,7 +141,7 @@ bai init        # creates .bai/ for the current project
 | `bai update` | Update bai to the latest release |
 | `bai completion` | Generate shell completions (bash, zsh, fish, PowerShell) |
 
-Useful flags: `--model`, `--fast`, `--think`, `--auto`, `--auto-apply`, `--max-turns`, `--max-budget-usd`, `--dir`, `--worktree`, `-c`/`--continue`, `--resume`, `--print`, `--no-tools`, `-o/--output {table,json,quiet}`.
+Useful flags: `--model`, `--fast`, `--think`, `--auto`, `--auto-apply`, `--max-turns`, `--max-budget-usd`, `--dir`, `--worktree`, `-c`/`--continue`, `--resume`, `--print`, `--no-tools`, `--remote` (with `--pr`), `-o/--output {table,json,quiet}`.
 
 ### BlueRequests in Claude Code (MCP)
 

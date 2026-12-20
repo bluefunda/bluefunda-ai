@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.92.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.92.0...v1.92.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **requests:** create change requests the way the web and mobile apps do ([0c90b17](https://github.com/bluefunda/bluefunda-ai/commit/0c90b171dd7e8e3b60c64f31f9675ab6995bad27))
+
 ## [1.92.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.91.0...v1.92.0) (2026-12-17)
 
 

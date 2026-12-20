@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"sort"
 	"strings"
 	"testing"
@@ -14,6 +17,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	trmpb "github.com/bluefunda/bluefunda-ai/api/proto/trm"
+	"github.com/bluefunda/bluefunda-ai/internal/requests"
 )
 
 // fakeTRM implements the RPCs the tests call; any other RPC panics through
@@ -28,6 +32,14 @@ type fakeTRM struct {
 	deleted   []string
 	a4hGet    *trmpb.A4HSessionResponse
 	a4hGetErr error
+	got       *trmpb.ChangeRequest
+}
+
+func (f *fakeTRM) GetChangeRequest(_ context.Context, in *trmpb.GetChangeRequestRequest, _ ...grpc.CallOption) (*trmpb.GetChangeRequestResponse, error) {
+	if f.got == nil || f.got.GetId() != in.GetId() {
+		return &trmpb.GetChangeRequestResponse{}, nil
+	}
+	return &trmpb.GetChangeRequestResponse{ChangeRequest: f.got}, nil
 }
 
 func (f *fakeTRM) ListChangeRequests(_ context.Context, in *trmpb.ListChangeRequestsRequest, _ ...grpc.CallOption) (*trmpb.ListChangeRequestsResponse, error) {
@@ -52,8 +64,13 @@ func (f *fakeTRM) GetA4HSession(context.Context, *trmpb.GetA4HSessionRequest, ..
 // connect starts the server with dial and returns a connected client session.
 func connect(t *testing.T, dial Dialer, allowDelete bool) *mcp.ClientSession {
 	t.Helper()
+	return connectWith(t, dial, Options{Version: "test", AllowDelete: allowDelete})
+}
+
+func connectWith(t *testing.T, dial Dialer, opts Options) *mcp.ClientSession {
+	t.Helper()
 	ctx := context.Background()
-	srv := New(dial, Options{Version: "test", AllowDelete: allowDelete})
+	srv := New(dial, opts)
 	st, ct := mcp.NewInMemoryTransports()
 	ss, err := srv.Connect(ctx, st, nil)
 	if err != nil {
@@ -268,5 +285,70 @@ func TestRequiredArguments(t *testing.T) {
 	}
 	if dials != 0 {
 		t.Errorf("invalid arguments dialed TRM")
+	}
+}
+
+// apiServer is a stand-in for the BlueRequests API gateway: the reference
+// lookups and the create route the web and mobile apps use.
+func apiServer(t *testing.T, createResp string, created *map[string]any) *requests.API {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/rest/trm/v1/requestType/all":
+			_, _ = io.WriteString(w, `[{"id":"6f1c0b5e-0000-4000-8000-000000000001","type":"Enhancement"}]`)
+		case "/rest/trm/v1/severity/all":
+			_, _ = io.WriteString(w, `[{"id":"6f1c0b5e-0000-4000-8000-000000000002","type":"Medium"}]`)
+		case "/rest/trm/v1/change-request/create":
+			_ = json.NewDecoder(r.Body).Decode(created)
+			_, _ = io.WriteString(w, createResp)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	// header.{"sub":"u-1"}.sig
+	return &requests.API{BaseURL: srv.URL, Token: func() (string, error) { return "e30.eyJzdWIiOiJ1LTEifQ.sig", nil }}
+}
+
+func TestCreateChangeRequestTool(t *testing.T) {
+	var created map[string]any
+	f := &fakeTRM{got: &trmpb.ChangeRequest{Id: "117", Description: "cai-gw routes", ProjectId: "53", RequestType: "Enhancement", Severity: "Medium", Status: "planned"}}
+	var dials int
+	cs := connectWith(t, dialTo(f, &dials), Options{Version: "test", API: apiServer(t, `{"id":117}`, &created)})
+
+	var out CROut
+	res := callTool(t, cs, "create_change_request", map[string]any{
+		"description": "cai-gw routes", "project_id": "53", "request_type": "Enhancement", "severity": "Medium",
+	}, &out)
+	if res.IsError {
+		t.Fatalf("create failed: %s", text(res))
+	}
+	if out.ChangeRequest.ID != "117" || out.ChangeRequest.Status != "planned" || out.ChangeRequest.Severity != "Medium" {
+		t.Fatalf("out = %+v", out.ChangeRequest)
+	}
+	if created["createdBy"] != "u-1" || created["requestedBy"] != "u-1" || created["projectId"] != float64(53) {
+		t.Fatalf("payload = %v", created)
+	}
+}
+
+func TestCreateChangeRequestToolReportsBackendError(t *testing.T) {
+	var created map[string]any
+	var dials int
+	cs := connectWith(t, dialTo(&fakeTRM{}, &dials), Options{Version: "test",
+		API: apiServer(t, `[{"status":"error","message":"project 53 has no default template"}]`, &created)})
+	res := callTool(t, cs, "create_change_request", map[string]any{
+		"description": "x", "project_id": "53", "request_type": "Enhancement", "severity": "Medium",
+	}, nil)
+	if !res.IsError || !strings.Contains(text(res), "project 53 has no default template") {
+		t.Fatalf("want the backend's message as a tool error, got error=%v %q", res.IsError, text(res))
+	}
+}
+
+func TestCreateChangeRequestToolNeedsProject(t *testing.T) {
+	var dials int
+	cs := connectWith(t, dialTo(&fakeTRM{}, &dials), Options{Version: "test", API: &requests.API{}})
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "create_change_request", Arguments: map[string]any{"description": "x"}})
+	if err == nil && !res.IsError {
+		t.Fatal("create without project_id succeeded")
 	}
 }

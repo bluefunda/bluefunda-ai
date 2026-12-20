@@ -22,6 +22,7 @@ import (
 
 	trmpb "github.com/bluefunda/bluefunda-ai/api/proto/trm"
 	caigrpc "github.com/bluefunda/bluefunda-ai/internal/grpc"
+	"github.com/bluefunda/bluefunda-ai/internal/requests"
 	"github.com/bluefunda/bluefunda-ai/internal/requests/a4h"
 )
 
@@ -42,6 +43,9 @@ type Options struct {
 	// LoginHint is the command that signs in, shown when the user is not
 	// signed in or the session expired (e.g. "bai login").
 	LoginHint string
+	// API creates change requests through the BlueRequests REST API, as the
+	// web and mobile apps do. Without it create_change_request fails.
+	API *requests.API
 }
 
 const instructions = `BlueRequests is BlueFunda's SAP change and release management. Tools here read and change ` +
@@ -56,6 +60,7 @@ type Server struct {
 	*mcp.Server
 	dial  Dialer
 	login string
+	api   *requests.API
 
 	mu     sync.Mutex
 	client trmpb.BFFServiceClient
@@ -77,6 +82,7 @@ func New(dial Dialer, opts Options) *Server {
 			&mcp.ServerOptions{Instructions: instructions}),
 		dial:  dial,
 		login: login,
+		api:   opts.API,
 	}
 	s.registerReads()
 	s.registerWrites()
@@ -280,10 +286,11 @@ type CROut struct {
 
 type CreateCRIn struct {
 	Description string `json:"description" jsonschema:"what the change is"`
-	ProjectID   string `json:"project_id,omitempty" jsonschema:"project to create the CR in"`
-	RequestType string `json:"request_type,omitempty" jsonschema:"request type, e.g. change, release, incident or problem"`
-	Severity    string `json:"severity,omitempty" jsonschema:"low, medium, high or critical"`
-	Assignee    string `json:"assignee,omitempty" jsonschema:"username to assign"`
+	ProjectID   string `json:"project_id" jsonschema:"numeric ID of the project to create the CR in"`
+	Title       string `json:"title,omitempty" jsonschema:"short description shown in lists; derived from the description when omitted"`
+	RequestType string `json:"request_type,omitempty" jsonschema:"request type as the project names it, e.g. Enhancement or Break-fix; an invalid value is answered with the valid ones"`
+	Severity    string `json:"severity,omitempty" jsonschema:"severity as the project names it, e.g. High, Medium or Low; an invalid value is answered with the valid ones"`
+	Assignee    string `json:"assignee,omitempty" jsonschema:"email (or exact name) of the user to assign"`
 }
 
 type UpdateCRIn struct {
@@ -430,17 +437,28 @@ func (s *Server) registerReads() {
 func (s *Server) registerWrites() {
 	mcp.AddTool(s.Server, &mcp.Tool{Name: "create_change_request", Description: "Create a change request.", Annotations: additive},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in CreateCRIn) (*mcp.CallToolResult, CROut, error) {
-			if err := required("description", in.Description); err != nil {
+			if err := errors.Join(required("description", in.Description), required("project_id", in.ProjectID)); err != nil {
 				return nil, CROut{}, err
 			}
-			r, err := call(ctx, s, func(ctx context.Context, c trmpb.BFFServiceClient) (*trmpb.CreateChangeRequestResponse, error) {
-				return c.CreateChangeRequest(ctx, &trmpb.CreateChangeRequestRequest{
-					Description: in.Description, ProjectId: in.ProjectID, RequestType: in.RequestType,
-					Severity: in.Severity, Assignee: in.Assignee,
-				})
+			if s.api == nil {
+				return nil, CROut{}, errors.New("creating change requests is not configured in this server")
+			}
+			ctx, cancel := context.WithTimeout(ctx, callTimeout)
+			defer cancel()
+			id, err := s.api.CreateChangeRequest(ctx, requests.NewChangeRequest{
+				Title: in.Title, Description: in.Description, ProjectID: in.ProjectID,
+				RequestType: in.RequestType, Severity: in.Severity, Assignee: in.Assignee,
 			})
 			if err != nil {
-				return nil, CROut{}, err
+				return nil, CROut{}, s.explain(err)
+			}
+			// The create response is the bare row; read it back for the
+			// labelled fields, as the apps do. The CR exists either way.
+			r, err := call(ctx, s, func(ctx context.Context, c trmpb.BFFServiceClient) (*trmpb.GetChangeRequestResponse, error) {
+				return c.GetChangeRequest(ctx, &trmpb.GetChangeRequestRequest{Id: id})
+			})
+			if err != nil || r.GetChangeRequest().GetId() == "" {
+				return nil, CROut{ChangeRequest: ChangeRequest{ID: id, Description: in.Description, ProjectID: in.ProjectID}}, nil
 			}
 			return nil, CROut{ChangeRequest: crOf(r.GetChangeRequest())}, nil
 		})

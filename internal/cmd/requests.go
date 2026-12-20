@@ -72,6 +72,22 @@ func newRequestsCommands() []*cobra.Command {
 
 // requestsConn opens an authenticated connection to the TRM BFF with bai's
 // config and sign-in. Caller must Close it.
+// requestsAPI is the BlueRequests REST API client, signed in as the bai
+// user (BAI_REQUESTS_API_URL overrides the gateway). Change requests are
+// created through it, as the web and mobile apps create them.
+func requestsAPI() *requests.API {
+	return &requests.API{
+		BaseURL: app.Getenv("REQUESTS_API_URL"),
+		Token: func() (string, error) {
+			ts, _, err := userTokens()
+			if err != nil {
+				return "", err
+			}
+			return ts.Token()
+		},
+	}
+}
+
 func requestsConn() (*requests.Conn, *config.Config, error) {
 	conn, cfg, err := bffConnTo(requestsTarget)
 	if err != nil {

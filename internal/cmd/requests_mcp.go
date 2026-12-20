@@ -43,6 +43,7 @@ Register it with Claude Code:
 				Version:     Version,
 				AllowDelete: allowDelete,
 				LoginHint:   app.Current().Name + " login",
+				API:         requestsAPI(),
 			})
 			defer func() { _ = srv.Close() }()
 

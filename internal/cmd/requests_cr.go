@@ -1,11 +1,13 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
 
 	trmpb "github.com/bluefunda/bluefunda-ai/api/proto/trm"
+	"github.com/bluefunda/bluefunda-ai/internal/app"
 	caigrpc "github.com/bluefunda/bluefunda-ai/internal/grpc"
 	"github.com/bluefunda/bluefunda-ai/internal/requests"
 	"github.com/bluefunda/bluefunda-ai/internal/requests/tui"
@@ -35,6 +37,7 @@ var (
 	crCreateType     string
 	crCreateSeverity string
 	crCreateAssignee string
+	crCreateTitle    string
 )
 
 // ─── cr update ───────────────────────────────────────────────────────────────
@@ -189,47 +192,33 @@ func newRequestsCRCmd() *cobra.Command {
 				return fmt.Errorf("--description is required")
 			}
 
-			conn, cfg, err := requestsConn()
-			if err != nil {
-				return err
+			if crCreateProject == "" {
+				return fmt.Errorf("--project is required")
 			}
-			defer func() { _ = conn.Close() }()
-
+			cfg := loadConfig()
 			p := printer(cfg)
 			ctx, cancel := caigrpc.ContextWithTimeout()
 			defer cancel()
 
-			req := &trmpb.CreateChangeRequestRequest{
-				Description: crCreateDesc,
-				ProjectId:   crCreateProject,
-				RequestType: crCreateType,
-				Severity:    crCreateSeverity,
-				Assignee:    crCreateAssignee,
-			}
-
-			resp, err := conn.Client.CreateChangeRequest(ctx, req)
+			// Created through the BlueRequests API, as the web and mobile apps
+			// create requests (the BFF's create leaves out who is creating it).
+			id, err := requestsAPI().CreateChangeRequest(ctx, requests.NewChangeRequest{
+				Title: crCreateTitle, Description: crCreateDesc, ProjectID: crCreateProject,
+				RequestType: crCreateType, Severity: crCreateSeverity, Assignee: crCreateAssignee,
+			})
 			if err != nil {
-				if caigrpc.IsAuthError(err) {
-					if reAuthErr := reAuthenticate(cfg, p); reAuthErr != nil {
-						return reAuthErr
-					}
-					resp, err = conn.Client.CreateChangeRequest(ctx, req)
+				if errors.Is(err, requests.ErrNotSignedIn) {
+					return fmt.Errorf("%w: run `%s login`", err, app.Current().Name)
 				}
-				if err != nil {
-					return err
-				}
+				return err
 			}
-
-			cr := resp.ChangeRequest
-			p.Success(fmt.Sprintf("Change request created: %s", cr.Id))
+			p.Success(fmt.Sprintf("Change request created: %s", id))
 			p.Table(
 				[]string{"FIELD", "VALUE"},
 				[][]string{
-					{"id", cr.Id},
-					{"description", cr.Description},
-					{"status", cr.Status},
-					{"severity", cr.Severity},
-					{"project_id", cr.ProjectId},
+					{"id", id},
+					{"description", crCreateDesc},
+					{"project_id", crCreateProject},
 				},
 			)
 			return nil
@@ -565,9 +554,10 @@ func newRequestsCRCmd() *cobra.Command {
 
 	// cr create flags
 	crCreateCmd.Flags().StringVar(&crCreateDesc, "description", "", "Change request description (required)")
-	crCreateCmd.Flags().StringVar(&crCreateProject, "project", "", "Project ID")
-	crCreateCmd.Flags().StringVar(&crCreateType, "type", "", "Request type")
-	crCreateCmd.Flags().StringVar(&crCreateSeverity, "severity", "", "Severity level")
+	crCreateCmd.Flags().StringVar(&crCreateProject, "project", "", "Project ID, numeric (required)")
+	crCreateCmd.Flags().StringVar(&crCreateTitle, "title", "", "Short description (default: derived from the description)")
+	crCreateCmd.Flags().StringVar(&crCreateType, "type", "", "Request type as the project names it, e.g. Enhancement")
+	crCreateCmd.Flags().StringVar(&crCreateSeverity, "severity", "", "Severity, e.g. High, Medium or Low")
 	crCreateCmd.Flags().StringVar(&crCreateAssignee, "assignee", "", "Assignee username")
 
 	// cr update flags

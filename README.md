@@ -141,7 +141,9 @@ bai init        # creates .bai/ for the current project
 | `bai update` | Update bai to the latest release |
 | `bai completion` | Generate shell completions (bash, zsh, fish, PowerShell) |
 
-Useful flags: `--model`, `--fast`, `--think`, `--auto`, `--auto-apply`, `--max-turns`, `--max-budget-usd`, `--dir`, `--add-dir` (repeatable), `--worktree`, `-c`/`--continue`, `--resume`, `--print`, `--no-tools`, `--remote` (with `--pr`), `-o/--output {table,json,quiet}`.
+Useful flags: `--model`, `--fast`, `--think`, `--auto`, `--auto-apply`, `--max-turns`, `--max-budget-usd`, `--dir`, `--add-dir` (repeatable), `--image` (repeatable), `--worktree`, `-c`/`--continue`, `--resume`, `--print`, `--no-tools`, `--remote` (with `--pr`), `-o/--output {table,json,quiet}`.
+
+**Images.** Send screenshots and diagrams with a message: press **Ctrl+V** (or type `/paste`) to attach the image on the clipboard, mention a file as `@shot.png`, or pass `--image shot.png`. On Linux, pasting needs `wl-paste` (Wayland) or `xclip` (X11). Up to 5 images per message; images over 5 MB are shrunk to fit. The model must be able to read images; on `auto` the request goes to one that can.
 
 ### BlueRequests in Claude Code (MCP)
 

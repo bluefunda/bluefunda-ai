@@ -74,11 +74,12 @@ func runPrintTurn(
 	schema *jsonschema.Schema,
 	ch chan<- tui.StreamEvent,
 	loop func([]codeMessage, chan<- tui.StreamEvent) ([]codeMessage, error),
+	images ...codeImage,
 ) (_ []codeMessage, structured any, _ error) {
 	if schema != nil {
 		userMsg += "\n\nWhen you are done, reply with only a JSON value that matches this JSON Schema: no other text and no code fence.\n" + schema.String()
 	}
-	history = append(history, codeMessage{Role: "user", Content: userMsg})
+	history = append(history, codeMessage{Role: "user", Content: userMsg, Images: images})
 	history, err := loop(history, ch)
 	if err != nil || schema == nil {
 		return history, nil, err

@@ -28,7 +28,7 @@ func TestExpandMentions(t *testing.T) {
 	must(os.WriteFile("pkg/a.go", []byte("package pkg\n```\n"), 0o644))
 	must(os.WriteFile("bin.dat", []byte{1, 0, 2}, 0o644))
 
-	got := expandMentions("explain @pkg/a.go, and @pkg/ and @bin.dat and @missing.go and email me@host")
+	got, _ := expandMentions("explain @pkg/a.go, and @pkg/ and @bin.dat and @missing.go and email me@host")
 	if !strings.HasPrefix(got, "explain @pkg/a.go, and") {
 		t.Errorf("the message itself must come first, unchanged:\n%s", got)
 	}
@@ -44,11 +44,12 @@ func TestExpandMentions(t *testing.T) {
 	if strings.Contains(got, "missing.go:") || strings.Contains(got, "host:") {
 		t.Errorf("non-paths must stay plain text:\n%s", got)
 	}
-	if expandMentions("no mentions here") != "no mentions here" {
+	if got, _ := expandMentions("no mentions here"); got != "no mentions here" {
 		t.Error("a message without mentions must be unchanged")
 	}
 	// The same file twice is attached once.
-	if n := strings.Count(expandMentions("@pkg/a.go @pkg/a.go"), "Contents of"); n != 1 {
+	if got, _ := expandMentions("@pkg/a.go @pkg/a.go"); strings.Count(got, "Contents of") != 1 {
+		n := strings.Count(got, "Contents of")
 		t.Errorf("attached %d times", n)
 	}
 }
@@ -61,7 +62,7 @@ func TestExpandMentions_ConfinedToWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	chdirTemp(t)
-	if got := expandMentions("@" + secret + " @../" + filepath.Base(outside) + "/secret.txt"); strings.Contains(got, "s3cret") {
+	if got, _ := expandMentions("@" + secret + " @../" + filepath.Base(outside) + "/secret.txt"); strings.Contains(got, "s3cret") {
 		t.Errorf("read a file outside the workspace:\n%s", got)
 	}
 }

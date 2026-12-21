@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -368,6 +369,10 @@ type Model struct {
 	// together when it finishes, as in Claude Code.
 	queued []string
 
+	// images are attached to the next message (Ctrl+V, /paste); the input shows a
+	// "[image N]" marker for each (image_paste.go).
+	images []Image
+
 	lastCtrlC time.Time // Ctrl+C on an empty input: a second press within exitConfirm quits
 
 	// Approval prompt (tool confirmation)
@@ -672,6 +677,19 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case UpdateAvailableMsg:
 		m.updateAvailable = msg.Version
 
+	case clipboardImageMsg:
+		if msg.fromKey && errors.Is(msg.err, errNoClipboardImage) {
+			// No image: Ctrl+V keeps its usual text paste.
+			var cmd tea.Cmd
+			m.textarea, cmd = m.textarea.Update(tea.KeyMsg{Type: tea.KeyCtrlV})
+			return m, cmd
+		}
+		if msg.err != nil {
+			m.setNotice(msg.err.Error(), !errors.Is(msg.err, errNoClipboardImage))
+			return m, nil
+		}
+		return m.addImage(msg.img), nil
+
 	case updateExecDoneMsg:
 		// After `bai update` exits (success or failure), quit rather than
 		// resuming — the binary on disk may have changed.
@@ -730,6 +748,12 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+r":
 		return m.openHistorySearch(), nil
 
+	case "ctrl+v":
+		// Paste an image from the clipboard (text paste arrives as a bracketed paste,
+		// not as this key, so it is unaffected; with no image the key falls back to
+		// the textarea's own Ctrl+V text paste).
+		return m, pasteImageCmd(true)
+
 	case "ctrl+s":
 		return m.toggleStash(), nil
 
@@ -755,6 +779,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// press on an empty input within exitConfirm quits.
 		if m.textarea.Value() != "" {
 			m.textarea.Reset()
+			m.images = nil
 			m.showSlash, m.showMention = false, false
 			m.historyIdx = -1
 			m.lastCtrlC = time.Time{}
@@ -981,6 +1006,8 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 	m.isNewChat = false
 
 	// Open the stream and start pumping events via cmd chaining.
+	handOffImages(imagesIn(input, m.images))
+	m.images = nil
 	m.streamStop = make(chan struct{})
 	m.streamCh = m.submitFn(m.cfg.ChatID, m.cfg.Model, input, isNew)
 	return m, waitForStreamEvent(m.streamCh, m.streamStop)
@@ -1058,6 +1085,9 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 	case input == "/exit" || input == "/quit":
 		m.quit = true
 		return m, tea.Quit
+
+	case input == "/paste":
+		return m, pasteImageCmd(false)
 
 	case input == "/clear":
 		m.messages = m.messages[:0]
@@ -1560,6 +1590,7 @@ func helpText() string {
 		"  Ctrl+C          Interrupt turn, else clear the input; twice on an empty input quits",
 		"  Ctrl+D          Quit",
 		"  Ctrl+Y          Copy last response",
+		"  Ctrl+V          Attach the image on the clipboard (or /paste)",
 		"  Ctrl+O          Show/hide thinking and narration between tool calls",
 		"  Shift+Tab       Cycle mode: default → accept edits → plan (code sessions)",
 		"  !<command>      Run a command in your shell; the model sees its output",

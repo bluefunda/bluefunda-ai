@@ -79,6 +79,7 @@ Run bare to start the interactive agent, or use a subcommand for scripted workfl
 	root.Flags().StringVarP(&codeModel, "model", "m", "", "Model alias: auto, fast, think, ...")
 	root.Flags().BoolVar(&codeAuto, "auto", false, "Auto-approve all tool calls")
 	root.Flags().StringVar(&codeDir, "dir", ".", "Working directory for file operations")
+	registerAddDirFlag(root.Flags(), &codeAddDirs)
 	root.Flags().IntVar(&codeMaxTurns, "max-turns", defaultMaxTurnsFlag, "Max agentic loop iterations")
 	root.Flags().BoolVarP(&codeContinue, "continue", "c", false, "Resume the most recent session")
 	root.Flags().StringVar(&codeResume, "resume", "", "Resume a specific session ID")

@@ -128,6 +128,7 @@ func init() {
 	// Keep flags on codeCmd so existing scripts using 'bai code --auto' etc. still work.
 	codeCmd.Flags().StringVar(&codeModel, "model", "", "LLM model to use")
 	codeCmd.Flags().StringVar(&codeDir, "dir", ".", "Working directory for file operations")
+	registerAddDirFlag(codeCmd.Flags(), &codeAddDirs)
 	codeCmd.Flags().BoolVar(&codeAutoApply, "auto-apply", false, "Execute write/bash tools without prompting")
 	codeCmd.Flags().BoolVar(&codeAuto, "auto", false, "Same as --auto-apply")
 	codeCmd.Flags().IntVar(&codeMaxTurns, "max-turns", defaultMaxTurnsFlag, "Maximum agentic loop iterations before stopping")
@@ -342,6 +343,10 @@ func runAgenticSession(args []string) error {
 
 	initialPrompt := strings.Join(args, " ")
 
+	addDirs, err := resolveAddDirs("", codeAddDirs) // relative to the shell cwd, before --dir
+	if err != nil {
+		return err
+	}
 	if err := os.Chdir(codeDir); err != nil {
 		return fmt.Errorf("chdir to %s: %w", codeDir, err)
 	}
@@ -373,6 +378,8 @@ func runAgenticSession(args []string) error {
 		codeMaxTurns = resolveMaxTurns(codeMaxTurns, projCfgEarly.MaxTurns)
 		maxTurnsRequested = maxTurnsRequested || projCfgEarly.MaxTurns > 0
 	}
+	tools.SetExtraRoots(sessionAddDirs(addDirs, config.FindProjectConfig("."), os.Stderr))
+	defer tools.SetExtraRoots(nil)
 
 	// Resolve effective context token limit: CLI flag > BAI_MAX_CONTEXT_TOKENS > default.
 	maxContextTokens := codeMaxContextTokens

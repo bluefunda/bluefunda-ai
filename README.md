@@ -141,7 +141,7 @@ bai init        # creates .bai/ for the current project
 | `bai update` | Update bai to the latest release |
 | `bai completion` | Generate shell completions (bash, zsh, fish, PowerShell) |
 
-Useful flags: `--model`, `--fast`, `--think`, `--auto`, `--auto-apply`, `--max-turns`, `--max-budget-usd`, `--dir`, `--worktree`, `-c`/`--continue`, `--resume`, `--print`, `--no-tools`, `--remote` (with `--pr`), `-o/--output {table,json,quiet}`.
+Useful flags: `--model`, `--fast`, `--think`, `--auto`, `--auto-apply`, `--max-turns`, `--max-budget-usd`, `--dir`, `--add-dir` (repeatable), `--worktree`, `-c`/`--continue`, `--resume`, `--print`, `--no-tools`, `--remote` (with `--pr`), `-o/--output {table,json,quiet}`.
 
 ### BlueRequests in Claude Code (MCP)
 
@@ -254,6 +254,18 @@ defaults:
 | `BAI_BFF` | Override the BFF gRPC address |
 | `BAI_MODEL` | Override the default model |
 | `BAI_INSTALL_DIR` | Custom install directory for `install.sh` |
+
+### Several repos in one session
+
+Start `bai` in a parent folder (such as `~/src`, with many repos below it) or add repos to a session with `--add-dir <path>` (repeatable). The session overview lists each repo with its branch and changes, and the file tools may work in every added directory. Added directories can also go in a project's `.bai/settings.yaml` (paths relative to that project):
+
+```yaml
+additional_dirs:
+  - ../shared-lib
+  - ../infra
+```
+
+An added directory's `.bai/context.md` or `AGENTS.md` is loaded too (first 4 KB); for child repos of a parent folder the overview only names the file, so the agent reads it when it works there.
 
 ---
 

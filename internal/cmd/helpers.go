@@ -62,6 +62,9 @@ func buildContextHistory(cwd string) []codeMessage {
 	if ctx := loadContextFiles(cwd); ctx != "" {
 		history = append(history, codeMessage{Role: "system", Content: ctx})
 	}
+	if ctx := addedDirsContext(tools.ExtraRoots()); ctx != "" {
+		history = append(history, codeMessage{Role: "system", Content: ctx})
+	}
 	if idx := loadMemoryIndex(cwd); idx != "" {
 		history = append(history, codeMessage{Role: "system", Content: idx})
 	}

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.93.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.92.1...v1.93.0) (2026-12-21)
+
+
+### Features
+
+* **code:** check PR CI, stay on the right branch and verify pushes before reporting ([#528](https://github.com/bluefunda/bluefunda-ai/issues/528)) ([f5d45c7](https://github.com/bluefunda/bluefunda-ai/commit/f5d45c704dd42f38c403da7a701b34acbc651b83))
+
 ## [1.92.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.92.0...v1.92.1) (2026-12-20)
 
 

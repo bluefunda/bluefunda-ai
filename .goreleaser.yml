@@ -237,6 +237,9 @@ release:
     name: bluefunda-ai
   draft: false
   replace_existing_draft: true
+  # A re-run of a release whose upload already happened (e.g. it failed later, at the
+  # Homebrew tap) would otherwise stop at 422 already_exists before reaching the tap.
+  replace_existing_artifacts: true
   name_template: "bai & abaper v{{ .Version }}"
   header: |
     ## BlueFunda AI CLI (bai) v{{ .Version }}

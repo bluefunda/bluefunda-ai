@@ -110,7 +110,12 @@ func runCodeStream(t *testing.T, failTests bool) (string, error) {
 	if err := reg.Save(); err != nil {
 		t.Fatal(err)
 	}
-	work := t.TempDir()
+	// Resolve symlinks (macOS temp dirs live under /private) so the path the
+	// command reports matches the one replaced below.
+	work, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	wd, _ := os.Getwd()
 	if err := os.Chdir(work); err != nil {
 		t.Fatal(err)

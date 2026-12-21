@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestWorkspaceRoot_FindsGitAncestor(t *testing.T) {
@@ -169,5 +170,41 @@ func TestConfinePath_TrimsPaddedPath(t *testing.T) {
 	}
 	if resolved, _ := filepath.EvalSymlinks(want); got != resolved {
 		t.Errorf("confinePath(padded) = %q, want %q", got, resolved)
+	}
+}
+
+func TestBash_SuccessKeepsOutputAsIs(t *testing.T) {
+	out, err := Bash("echo hello")
+	if err != nil || out != "hello\n" {
+		t.Fatalf("Bash = %q, %v; want %q, nil", out, err, "hello\n")
+	}
+}
+
+func TestBash_FailureShowsExitStatus(t *testing.T) {
+	cases := []struct {
+		cmd, want string
+	}{
+		{"echo 'rejected: non-fast-forward' >&2; exit 1", "rejected: non-fast-forward\n[exit status 1]"},
+		{"exit 3", "[exit status 3]"},
+		{"echo partial; false", "partial\n[exit status 1]"},
+	}
+	for _, c := range cases {
+		out, err := Bash(c.cmd)
+		if err != nil {
+			t.Fatalf("Bash(%q) error = %v; want nil so the model sees the output", c.cmd, err)
+		}
+		if out != c.want {
+			t.Errorf("Bash(%q) = %q; want %q", c.cmd, out, c.want)
+		}
+	}
+}
+
+func TestBash_TimeoutIsReported(t *testing.T) {
+	out, err := runBash("echo started; sleep 5", 200*time.Millisecond)
+	if err != nil {
+		t.Fatalf("runBash error = %v", err)
+	}
+	if !strings.Contains(out, "started") || !strings.Contains(out, "[timed out after 200ms") {
+		t.Errorf("runBash = %q; want the output and a timeout notice", out)
 	}
 }

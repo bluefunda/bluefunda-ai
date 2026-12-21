@@ -77,8 +77,60 @@ func promptCommands() []tui.SlashCommand {
 			Description: "Security review of the current changes, or a PR  /security-review 123",
 			Prompt:      securityReviewPrompt,
 		},
+		{
+			Name:        "/fix-pr",
+			Description: "Fix a pull request's failing CI checks and update it  /fix-pr 123|<url>",
+			Prompt:      fixPRPrompt,
+		},
+		{
+			Name:        "/pr",
+			Description: "Commit the current changes on a branch and open a pull request  /pr [notes]",
+			Prompt:      prPrompt,
+		},
 	}
 }
+
+// fixPRPrompt runs the pull request CI flow end to end: find what actually
+// failed, decide code or infrastructure, fix on the PR's own head branch,
+// and verify the PR itself was updated.
+const fixPRPrompt = `Fix the failing CI of a pull request and update that pull request.
+
+Pull request: $ARGUMENTS
+- A number or a GitHub pull request URL. If it is empty, use the pull request of the current branch (` + "`gh pr view --json number`" + `); if there is none, ask.
+- For a URL in another repository, run every gh command with ` + "`--repo <owner>/<repo>`" + ` and do the git work in a checkout of that repository; ask where it is if it is not this one.
+
+Work through these steps in order:
+1. Inspect: ` + "`gh pr view <n> --json number,url,headRefName,baseRefName,state,isCrossRepository,statusCheckRollup`" + ` and ` + "`gh pr checks <n>`" + `. If the PR is merged or closed, stop and say so.
+2. Read the real failures: for each failed check, ` + "`gh run view <run-id> --log-failed`" + ` (the run id is in the check's link). Never rely on local logs or old build output for this.
+3. Decide, per failure, code or infrastructure. Timeouts, hung or lost runners, cancelled jobs, flaky simulators or emulators, and network or registry outages are infrastructure: do not change code for them; say what happened and offer ` + "`gh run rerun <run-id> --failed`" + ` (run it only when the user agrees). If nothing failed because of the code, stop here and report.
+4. If the head branch is a bot or release branch (release-please--*, dependabot/*, renovate/*) or a fork you cannot push to, do not edit it; explain what should happen instead and stop.
+5. Check ` + "`git status`" + `. If you have uncommitted changes unrelated to this PR, do not carry them along: ask before stashing them. Then ` + "`gh pr checkout <n>`" + ` and confirm with ` + "`git branch --show-current`" + ` that you are on the PR's head branch.
+6. Fix only what actually failed, following the repo's AGENTS.md or .bai/context.md. Reproduce the failing step locally where you can (the same lint, build or test command CI ran) and run it again after the fix.
+7. Stage only the files you changed (` + "`git add <paths>`" + `) and commit with a Conventional Commit message (` + "`fix(<scope>): ...`" + ` or ` + "`chore(lint): ...`" + `).
+8. Push to the PR's head branch with plain ` + "`git push`" + ` (never to the default branch, never with --force unless the user asks). Pushing needs the user's approval like any other change.
+9. Verify: ` + "`gh pr view <n> --json headRefOid,commits`" + ` must show your commit as the PR head (compare with ` + "`git rev-parse HEAD`" + `). If it does not, say so; do not claim the PR was updated.
+10. Re-check CI with ` + "`gh pr checks <n>`" + ` and report which checks are running, passed or failed.
+
+Finish with a short report: what failed and why (code or infrastructure), what you changed (files), the local checks you ran and their results, the commit you pushed, the PR URL, and what is left (checks still running, reruns to do).`
+
+// prPrompt turns the current changes into a pull request: on a branch off
+// the default branch, with only the relevant files committed.
+const prPrompt = `Turn the current changes into a pull request.
+
+Notes from the user (title hints, issue to link, scope): $ARGUMENTS
+
+Work through these steps in order:
+1. Look at the state: ` + "`git status`" + `, ` + "`git diff`" + ` and ` + "`git diff --staged`" + `, ` + "`git branch --show-current`" + `, the default branch (` + "`git symbolic-ref --short refs/remotes/origin/HEAD`" + `, else main), and ` + "`git log --oneline origin/<default>..HEAD`" + `. If there is nothing to commit and no commits ahead of the default branch, stop and say so.
+2. Read the repo's AGENTS.md or .bai/context.md for its branch, commit and pull request conventions, and follow them over the defaults below.
+3. Branch: if you are on the default branch, create a branch for this work (` + "`git switch -c <type>/<short-name>`" + `, e.g. feat/..., fix/...); your uncommitted changes come along. Never commit to or push the default branch.
+4. Review the diff before committing: look for leftover debug code, secrets, unrelated edits and missing tests, and fix real problems.
+5. Run the project's checks relevant to the change (format, lint, build, tests as the repo defines them). If one fails, fix it or stop and report; do not open a PR on a failing build without saying so.
+6. Commit only the files that belong to this change (` + "`git add <paths>`" + `; not ` + "`git add -A`" + ` or ` + "`git add .`" + ` while unrelated changes are present) with a Conventional Commit message, unless the repo says otherwise. Mention unrelated changes you left uncommitted.
+7. Push with upstream: ` + "`git push -u origin <branch>`" + `. Pushing needs the user's approval like any other change.
+8. Open the pull request with ` + "`gh pr create --base <default> --title \"<type>: <summary>\" --body \"...\"`" + `: a concise conventional title, and a body with what changed and why, and how it was tested (the commands you ran). Use the repo's pull request template if it has one.
+9. Verify: ` + "`gh pr view --json url,headRefName,headRefOid`" + ` must show your branch and commit.
+
+Finish with a short report: the branch, the commit(s), the checks you ran and their results, and the pull request URL.`
 
 // securityReviewPrompt is /review narrowed to vulnerabilities that are
 // actually reachable.

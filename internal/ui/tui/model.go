@@ -1586,6 +1586,8 @@ func helpText() string {
 		"  /account         Show account info",
 		"  /usage           Show token usage",
 		"  /theme [mode]    Show or switch the color theme: light, dark or auto",
+		"  /fix-pr <n|url>  Fix a pull request's failing CI and update the PR",
+		"  /pr [notes]      Commit the current changes on a branch and open a PR",
 		"  /update          Check for a newer version and upgrade",
 		"  /clear  /reset  /context  /exit",
 		"",

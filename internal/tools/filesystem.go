@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -579,27 +580,47 @@ func SearchFiles(dir, pattern string) (string, error) {
 }
 
 // Bash runs a shell command with a timeout and returns combined stdout+stderr.
+// A failed command still returns its output (with a nil error) so the model
+// can read it, followed by its exit status, so a failure such as a rejected
+// git push never reads as success.
 func Bash(command string) (string, error) {
+	return runBash(command, bashTimeout)
+}
+
+func runBash(command string, timeout time.Duration) (string, error) {
 	if command == "" {
 		return "", fmt.Errorf("command is required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), bashTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "bash", "-c", command)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
+	// A killed shell can leave children holding the output pipe; stop waiting
+	// for them shortly after the timeout.
+	cmd.WaitDelay = 2 * time.Second
 
-	if err := cmd.Run(); err != nil {
-		// Return output even on non-zero exit so the LLM can see the error.
-		output := out.String()
-		if output == "" {
-			output = err.Error()
-		}
-		return output, nil
+	err := cmd.Run()
+	if err == nil {
+		return out.String(), nil
 	}
-	return out.String(), nil
+	output := strings.TrimRight(out.String(), "\n")
+	var note string
+	var exitErr *exec.ExitError
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		note = fmt.Sprintf("[timed out after %s; the command was killed]", timeout)
+	case errors.As(err, &exitErr) && exitErr.ExitCode() >= 0:
+		note = fmt.Sprintf("[exit status %d]", exitErr.ExitCode())
+	default:
+		note = fmt.Sprintf("[command failed: %v]", err)
+	}
+	if output == "" {
+		return note, nil
+	}
+	return output + "\n" + note, nil
 }
 
 // searchContentMaxResults caps one search's matches, and searchLineMax each

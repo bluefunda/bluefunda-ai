@@ -382,11 +382,17 @@ func (srv MCPServerConfig) EffectiveTransport() string {
 // ProjectConfig is the subset of Config that can be overridden per-project
 // via .bai/settings.yaml at the git root.
 type ProjectConfig struct {
-	Model       string                     `yaml:"model"`
-	MaxTurns    int                        `yaml:"max_turns"`
-	Endpoint    string                     `yaml:"endpoint"`
-	MCPServers  map[string]MCPServerConfig `yaml:"mcp_servers"`
-	ABAP        *ABAPSettings              `yaml:"abap,omitempty"`
+	Model      string                     `yaml:"model"`
+	MaxTurns   int                        `yaml:"max_turns"`
+	Endpoint   string                     `yaml:"endpoint"`
+	MCPServers map[string]MCPServerConfig `yaml:"mcp_servers"`
+	ABAP       *ABAPSettings              `yaml:"abap,omitempty"`
+	// AdditionalDirs are extra directories (repos) the session may work in,
+	// like --add-dir. Relative paths are relative to Dir.
+	AdditionalDirs []string `yaml:"additional_dirs"`
+	// Dir is the project directory holding this .bai/settings.yaml (set by
+	// FindProjectConfig, not read from the file).
+	Dir         string `yaml:"-"`
 	Permissions struct {
 		Allow []string `yaml:"allow"`
 		Deny  []string `yaml:"deny"`
@@ -520,6 +526,7 @@ func FindProjectConfig(cwd string) *ProjectConfig {
 		if data, err := os.ReadFile(candidate); err == nil {
 			var p ProjectConfig
 			if yaml.Unmarshal(data, &p) == nil {
+				p.Dir = abs
 				return &p
 			}
 		}

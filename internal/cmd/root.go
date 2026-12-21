@@ -159,6 +159,7 @@ func init() {
 	rootCmd.Flags().IntVar(&rootMaxContextTokens, "max-context-tokens", 0, "Max context tokens before auto-compaction (default 100000; env BAI_MAX_CONTEXT_TOKENS)")
 	rootCmd.Flags().Float64Var(&rootMaxBudgetUSD, "max-budget-usd", 0, "Stop session when estimated cost exceeds this USD amount (0 = no limit; env BAI_MAX_BUDGET_USD)")
 	rootCmd.Flags().StringVar(&rootDir, "dir", ".", "Working directory for file operations")
+	registerAddDirFlag(rootCmd.Flags(), &codeAddDirs)
 	rootCmd.Flags().BoolVarP(&rootContinue, "continue", "c", false, "Resume most recent session")
 	rootCmd.Flags().StringVar(&rootResume, "resume", "", "Resume a specific session ID")
 	rootCmd.Flags().BoolVarP(&rootPrint, "print", "p", false, "Headless mode: print output to stdout")

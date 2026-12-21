@@ -121,6 +121,7 @@ func workspaceOverview(dir string) codeMessage {
 	if tree := fileTree(dir); tree != "" {
 		fmt.Fprintf(&b, "\nFiles (tracked, by directory):\n%s", tree)
 	}
+	b.WriteString(reposSection(dir))
 	return codeMessage{Role: "system", Content: b.String()}
 }
 

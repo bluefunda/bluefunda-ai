@@ -2420,7 +2420,8 @@ func buildCodeRequest(chatID, model, toolSchemas string, history []codeMessage, 
 const routerEmptyReply = "I wasn't able to put together an answer for that."
 
 // finalReplyNudge asks for the final reply when the model stopped with none.
-const finalReplyNudge = "You stopped without a reply. Give your final reply now: what you changed, " +
+const finalReplyNudge = "You stopped without a reply. Give your final reply now, briefly: what you changed " +
+	"(file paths), how you verified it (and anything that failed or was skipped), and PR links if any; " +
 	"or, if nothing needed changing, say so and why. Do not call more tools unless something is unfinished."
 
 // needsFinalReply reports whether to ask for a final reply: the model ended a

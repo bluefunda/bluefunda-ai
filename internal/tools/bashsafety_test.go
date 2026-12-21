@@ -166,3 +166,54 @@ func TestBashCreatesOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestBashReadOnly_GitHubCLI covers the gh forms a PR or CI investigation
+// runs (read-only, no approval) against the forms that change a PR, a run,
+// a workflow or a release (approval required).
+func TestBashReadOnly_GitHubCLI(t *testing.T) {
+	cases := []struct {
+		cmd      string
+		readOnly bool
+	}{
+		{"gh pr view 582 --json headRefName,baseRefName,state,statusCheckRollup", true},
+		{"gh pr view https://github.com/o/r/pull/582 --repo o/r --json headRefOid,commits", true},
+		{"gh pr list --state open --author @me", true},
+		{"gh pr diff 582 --name-only", true},
+		{"gh pr checks 582", true},
+		{"gh pr checks 582 --repo o/r 2>&1 | head -40", true},
+		{"gh pr status", true},
+		{"gh run view 123456", true},
+		{"gh run view 123456 --log", true},
+		{"gh run view 123456 --log-failed 2>&1 | tail -200", true},
+		{"gh run view 123456 --json jobs,conclusion", true},
+		{"gh run list --branch fix/x --limit 5", true},
+		{"gh repo view o/r --json defaultBranchRef", true},
+		{"gh release list --limit 3", true},
+		{"gh release view v2.43.1", true},
+		{"gh issue view 12 --comments", true},
+		{"gh issue list --label bug", true},
+		{"gh workflow list", true},
+		{"gh workflow view ci.yml", true},
+
+		{"gh pr checkout 582", false},
+		{"gh pr merge 582 --squash", false},
+		{"gh pr create --title x --body y", false},
+		{"gh pr edit 582 --title x", false},
+		{"gh pr close 582", false},
+		{"gh pr comment 582 --body x", false},
+		{"gh pr review 582 --approve", false},
+		{"gh run rerun 123456 --failed", false},
+		{"gh run cancel 123456", false},
+		{"gh run delete 123456", false},
+		{"gh workflow run ci.yml", false},
+		{"gh release create v1.0.0", false},
+		{"gh release delete v1.0.0", false},
+		{"gh release upload v1.0.0 a.zip", false},
+		{"gh pr view 1; gh pr merge 1", false},
+	}
+	for _, c := range cases {
+		if got := BashReadOnly(c.cmd); got != c.readOnly {
+			t.Errorf("BashReadOnly(%q) = %v; want %v", c.cmd, got, c.readOnly)
+		}
+	}
+}

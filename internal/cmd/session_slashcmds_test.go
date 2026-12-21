@@ -92,6 +92,27 @@ func TestPromptCommands(t *testing.T) {
 			t.Errorf("%s: description %q, prompt without $ARGUMENTS", c.Name, c.Description)
 		}
 	}
+	byName := map[string]string{}
+	for _, c := range promptCommands() {
+		byName[c.Name] = c.Prompt
+	}
+	for name, wants := range map[string][]string{
+		"/fix-pr": {"gh pr checks", "--log-failed", "gh run rerun", "release-please", "gh pr checkout",
+			"git add <paths>", "headRefOid", "git rev-parse HEAD", "PR URL"},
+		"/pr": {"default branch", "git switch -c", "not `git add -A`", "git push -u origin", "gh pr create",
+			"AGENTS.md", "pull request URL"},
+	} {
+		prompt, ok := byName[name]
+		if !ok {
+			t.Errorf("%s missing from promptCommands", name)
+			continue
+		}
+		for _, w := range wants {
+			if !strings.Contains(prompt, w) {
+				t.Errorf("%s prompt lacks %q", name, w)
+			}
+		}
+	}
 }
 
 func TestPermissionsReport(t *testing.T) {

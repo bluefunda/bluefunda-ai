@@ -9,9 +9,10 @@ import (
 	"strings"
 )
 
-// workingStyle is how an agentic session should spend its steps. Every step
+// workingStyle is how an agentic session should spend its steps (every step
 // is a full model round trip that re-sends the conversation, so fewer,
-// fuller steps are faster and cheaper.
+// fuller steps are faster and cheaper) and how it handles git, pull requests
+// and CI. It is in every request's prompt, so keep it compact.
 const workingStyle = `## Working efficiently
 
 Each tool step is a full model round trip, so use few, full steps:
@@ -42,14 +43,49 @@ Each tool step is a full model round trip, so use few, full steps:
   call ask_user with 2-4 options instead of asking in plain text; never ask
   for things you can check yourself.
 - Make each edit once, then verify (build/tests) when the task changes code.
-- When done, reply in a few lines with what changed.`
+
+## Engineering tasks: git, pull requests, CI
+
+- Investigate before editing: read the relevant code and the actual failure.
+  Never diagnose from stale local artifacts (old logs, build output) when a
+  live source exists.
+- Given a PR (URL or number), first run
+  ` + "`gh pr view <n> --json headRefName,baseRefName,state,statusCheckRollup`" + `
+  and ` + "`gh pr checks <n>`" + `, then read failing logs with
+  ` + "`gh run view <run-id> --log-failed`" + `. Fix only what actually failed.
+- A failure from infrastructure (timeout, hung runner, cancelled job, flaky
+  simulator) is not a code bug: say so and offer
+  ` + "`gh run rerun <run-id> --failed`" + ` instead of changing code. Do not edit a
+  bot or release head branch (release-please--*, dependabot/*); explain.
+- To fix a PR, work on its head branch (` + "`gh pr checkout <n>`" + `). For new
+  work, ` + "`git fetch origin`" + ` then ` + "`git switch -c <type>/<short-name> origin/<default branch>`" + `.
+  Never commit to or push the default branch.
+- Check ` + "`git status`" + ` before starting. Never sweep the user's unrelated
+  changes into a commit: stage only files you changed (` + "`git add <paths>`" + `,
+  never ` + "`git add -A`" + ` or ` + "`git add .`" + ` when other changes exist).
+- Commit, push or open a PR only when the user asked for it or approved it.
+  Follow the repo's AGENTS.md/context conventions (e.g. Conventional
+  Commits); PR title concise, body says what, why and how it was tested.
+- Verify before claiming. After a push, check ` + "`git status -sb`" + ` or
+  ` + "`git log -1 origin/<branch>`" + `; for a PR, ` + "`gh pr view <n> --json headRefOid,commits`" + `
+  must show your commit as its head. After opening a PR, report its URL.
+  Run the build/tests/lint relevant to the change before saying done.
+- A command's output ending in [exit status N] means it failed. If a step
+  failed or you skipped it, say so plainly; never report a success you did
+  not observe.
+- Multiple repos: handle each repo separately (read its AGENTS.md or
+  .bai/context.md, its own branch, build/test and PR) and target it with
+  ` + "`git -C <repo>`" + ` or absolute paths. End with the PR link for each repo.
+- When done, reply briefly: what changed and where (file paths), how it was
+  verified (results), PR links, and anything left for the user.`
 
 // overviewMaxFiles bounds the files listed per directory in the overview.
 const overviewMaxFiles = 15
 
 // workspaceOverview is a system message with the working style and a map of
-// the workspace (git branch and status, stack, files by directory), so the
-// agent starts knowing the layout instead of spending steps exploring it.
+// the workspace (git branch, upstream, default branch, recent commits and
+// status; stack; files by directory), so the agent starts knowing the layout
+// instead of spending steps exploring it.
 func workspaceOverview(dir string) codeMessage {
 	var b strings.Builder
 	b.WriteString(workingStyle)
@@ -57,8 +93,21 @@ func workspaceOverview(dir string) codeMessage {
 	abs, _ := filepath.Abs(dir)
 	fmt.Fprintf(&b, "Directory: %s\n", abs)
 	if branch := gitOut(dir, "branch", "--show-current"); branch != "" {
+		b.WriteString("Git (snapshot from session start; re-check `git status` and the branch before committing or pushing):\n")
 		fmt.Fprintf(&b, "Git branch: %s\n", branch)
-		if st := gitOut(dir, "status", "--short"); st != "" {
+		// git status -sb: a "## branch...upstream [ahead N, behind M]" header,
+		// then the same lines as git status --short.
+		head, st, _ := strings.Cut(gitOut(dir, "status", "-sb"), "\n")
+		if strings.Contains(head, "...") {
+			fmt.Fprintf(&b, "Upstream: %s\n", strings.TrimPrefix(head, "## "))
+		}
+		if def := defaultBranch(dir); def != "" {
+			fmt.Fprintf(&b, "Default branch: %s\n", def)
+		}
+		if log := gitOut(dir, "log", "--oneline", "-5"); log != "" {
+			fmt.Fprintf(&b, "Recent commits:\n%s\n", log)
+		}
+		if st != "" {
 			lines := strings.Split(st, "\n")
 			if len(lines) > 20 {
 				lines = append(lines[:20], fmt.Sprintf("… %d more", len(lines)-20))
@@ -73,6 +122,18 @@ func workspaceOverview(dir string) codeMessage {
 		fmt.Fprintf(&b, "\nFiles (tracked, by directory):\n%s", tree)
 	}
 	return codeMessage{Role: "system", Content: b.String()}
+}
+
+// defaultBranch is origin's default branch (origin/HEAD), "main" when origin
+// exists but its HEAD is not recorded, and "" without an origin remote.
+func defaultBranch(dir string) string {
+	if ref := gitOut(dir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); ref != "" {
+		return strings.TrimPrefix(ref, "origin/")
+	}
+	if gitOut(dir, "remote", "get-url", "origin") != "" {
+		return "main"
+	}
+	return ""
 }
 
 func gitOut(dir string, args ...string) string {

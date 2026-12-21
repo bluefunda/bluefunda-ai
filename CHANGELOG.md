@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.94.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.93.0...v1.94.0) (2026-12-21)
+
+
+### Features
+
+* **code:** work across several repos in one session ([#530](https://github.com/bluefunda/bluefunda-ai/issues/530)) ([573bb38](https://github.com/bluefunda/bluefunda-ai/commit/573bb386cc5b72dcf093959fbb2e046b9c197acf))
+
 ## [1.93.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.92.1...v1.93.0) (2026-12-21)
 
 

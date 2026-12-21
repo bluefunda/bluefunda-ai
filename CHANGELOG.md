@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.94.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.94.0...v1.94.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **release:** let a re-run replace already-uploaded assets so it reaches the Homebrew tap ([#532](https://github.com/bluefunda/bluefunda-ai/issues/532)) ([73a69ad](https://github.com/bluefunda/bluefunda-ai/commit/73a69ad7ddf4f4d975bc9d98bf51fbcf32404e17))
+
 ## [1.94.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.93.0...v1.94.0) (2026-12-21)
 
 

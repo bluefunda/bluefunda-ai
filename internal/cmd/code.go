@@ -141,6 +141,7 @@ func init() {
 	registerPermissionFlags(codeCmd.Flags(), &codeAllowedTools, &codeDisallowedTools)
 	registerToolsFlag(codeCmd.Flags(), &codeTools)
 	registerHeadlessFlags(codeCmd.Flags(), &codeInputFormat, &codeJSONSchema)
+	registerImageFlag(codeCmd.Flags(), &codeImages)
 }
 
 // registerToolsFlag adds --tools, which limits the session to the named
@@ -265,6 +266,9 @@ type codeMessage struct {
 	Content    string         `json:"content"`
 	ToolCallID string         `json:"tool_call_id,omitempty"`
 	ToolCalls  []codeToolCall `json:"tool_calls,omitempty"`
+	// Images go with a user message (images.go); omitted when empty, so text-only
+	// requests are unchanged on the wire.
+	Images []codeImage `json:"images,omitempty"`
 }
 
 // lastUserIndex returns the index of the last Role=="user" message in
@@ -680,6 +684,8 @@ func runAgenticSession(args []string) error {
 	// context gauge, which run while a turn owns history.
 	snap := &historySnapshot{}
 	snap.publish(history)
+	// --image goes with the first message only.
+	firstImages := codeImages
 
 	submitFn := func(cid, mdl, input string, isNew bool) <-chan tui.StreamEvent {
 		// Background runs start only from /agent, never on the model's own
@@ -695,6 +701,11 @@ func runAgenticSession(args []string) error {
 				}
 			}
 		}
+
+		// Images pasted into this message (Ctrl+V, /paste), and --image on the first one.
+		pasted := tui.TakeImages()
+		flagImages := firstImages
+		firstImages = nil
 
 		ch := make(chan tui.StreamEvent, 64)
 		currentAutoApply := autoApplyState // snapshot at turn start
@@ -715,7 +726,13 @@ func runAgenticSession(args []string) error {
 				ch <- tui.StreamEvent{Kind: "done"}
 				return
 			}
-			userMsg = expandMentions(userMsg)
+			userMsg, mentioned := expandMentions(userMsg)
+			images, imgErr := collectImages(pasted, flagImages, mentioned)
+			if imgErr != nil {
+				ch <- tui.StreamEvent{Kind: "error", ErrMsg: imgErr.Error()}
+				ch <- tui.StreamEvent{Kind: "done"}
+				return
+			}
 			pendingMu.Lock()
 			if len(pendingShell) > 0 {
 				userMsg = strings.Join(pendingShell, "\n\n") + "\n\n" + userMsg
@@ -723,7 +740,7 @@ func runAgenticSession(args []string) error {
 			}
 			pendingMu.Unlock()
 			checkpoints.Begin(input, userMsg, len(history))
-			history = append(history, codeMessage{Role: "user", Content: userMsg})
+			history = append(history, codeMessage{Role: "user", Content: userMsg, Images: images})
 			snap.publish(history)
 			newHistory, loopErr := agenticLoopTUI(
 				conn, cfg, cid, mdl, currentSchemas,
@@ -1021,6 +1038,7 @@ func runCodePrint(
 	}
 
 	turns, failed := 0, false
+	flagImages := codeImages // --image goes with the first message
 	// turn runs one user message and prints its output, ending with a
 	// result line (or object).
 	turn := func(prompt string) {
@@ -1034,9 +1052,16 @@ func runCodePrint(
 				ch <- tui.StreamEvent{Kind: "done"}
 				return
 			}
+			images, imgErr := collectImages(nil, flagImages, mentionedImages(userMsg))
+			flagImages = nil
+			if imgErr != nil {
+				ch <- tui.StreamEvent{Kind: "error", ErrMsg: imgErr.Error()}
+				ch <- tui.StreamEvent{Kind: "done"}
+				return
+			}
 			turns++
 			var loopErr error
-			history, structured, loopErr = runPrintTurn(history, userMsg, schema, ch, loop)
+			history, structured, loopErr = runPrintTurn(history, userMsg, schema, ch, loop, images...)
 			session.Save(sessPath, toSessionMsgs(history)) //nolint:errcheck
 			if loopErr != nil {
 				ch <- tui.StreamEvent{Kind: "error", ErrMsg: ui.RewriteError(loopErr)}
@@ -2412,7 +2437,7 @@ func reportNotRun(ch chan<- tui.StreamEvent, tc ui.ToolCallEvent, why string) {
 // model is prefixed with "cli/" so cai-llm-router can decode them. This works around
 // the load balancer stripping proto fields 8+ (local_tools, code_messages) in transit.
 func buildCodeRequest(chatID, model, toolSchemas string, history []codeMessage, isNewChat bool) *pb.ChatRequest {
-	payload := cliCodePayload{V: cliPayloadVersion, History: trimOldToolResults(history), Tools: toolSchemas, Timezone: localTimezoneName()}
+	payload := cliCodePayload{V: cliPayloadVersion, History: withoutOldImages(trimOldToolResults(history)), Tools: toolSchemas, Timezone: localTimezoneName()}
 	payloadJSON, _ := json.Marshal(payload)
 	return &pb.ChatRequest{
 		ChatId:    chatID,

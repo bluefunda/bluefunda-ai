@@ -177,6 +177,7 @@ func init() {
 	registerPermissionFlags(rootCmd.Flags(), &rootAllowedTools, &rootDisallowedTools)
 	registerToolsFlag(rootCmd.Flags(), &rootTools)
 	registerHeadlessFlags(rootCmd.Flags(), &rootInputFormat, &rootJSONSchema)
+	registerImageFlag(rootCmd.Flags(), &codeImages)
 	rootCmd.PersistentFlags().BoolVar(&rootNoColor, "no-color", false, "Disable colored output")
 	_ = rootCmd.PersistentFlags().MarkHidden("no-color")
 	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {

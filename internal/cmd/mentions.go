@@ -23,11 +23,26 @@ const maxDirEntries = 200
 // @path, as Claude Code does: a file's contents (capped like tool output),
 // a directory's listing. Mentions that aren't an existing path inside the
 // workspace are left as plain text. The message itself is unchanged; the
-// attachments follow it.
-func expandMentions(msg string) string {
+// attachments follow it. A mentioned image (@shot.png) is returned as an image
+// to send with the message instead, from inside or outside the workspace.
+func expandMentions(msg string) (string, []codeImage) {
 	var blocks []string
+	var images []codeImage
 	seen := map[string]bool{}
 	for _, m := range mentionRE.FindAllStringSubmatch(msg, -1) {
+		if path := resolveImageMention(m[2]); path != "" {
+			if seen[path] {
+				continue
+			}
+			seen[path] = true
+			img, err := loadImageFile(path)
+			if err != nil {
+				blocks = append(blocks, "@"+path+" was not attached: "+err.Error())
+				continue
+			}
+			images = append(images, img)
+			continue
+		}
 		path := resolveMention(m[2])
 		if path == "" || seen[path] {
 			continue
@@ -38,9 +53,41 @@ func expandMentions(msg string) string {
 		}
 	}
 	if len(blocks) == 0 {
-		return msg
+		return msg, images
 	}
-	return msg + "\n\n" + strings.Join(blocks, "\n\n")
+	return msg + "\n\n" + strings.Join(blocks, "\n\n"), images
+}
+
+// mentionedImages returns the images the message mentions as @path, for print mode, which
+// does not otherwise expand mentions. An image that can't be read is skipped.
+func mentionedImages(msg string) []codeImage {
+	var images []codeImage
+	seen := map[string]bool{}
+	for _, m := range mentionRE.FindAllStringSubmatch(msg, -1) {
+		path := resolveImageMention(m[2])
+		if path == "" || seen[path] {
+			continue
+		}
+		seen[path] = true
+		if img, err := loadImageFile(path); err == nil {
+			images = append(images, img)
+		}
+	}
+	return images
+}
+
+// resolveImageMention returns the mentioned path when it is an existing image file
+// (by extension), trying it with trailing punctuation removed.
+func resolveImageMention(raw string) string {
+	for _, cand := range []string{raw, strings.TrimRight(raw, ".,;:!?)]}'\"")} {
+		if cand == "" || !isImagePath(cand) {
+			continue
+		}
+		if info, err := os.Stat(cand); err == nil && !info.IsDir() {
+			return cand
+		}
+	}
+	return ""
 }
 
 // resolveMention returns the mentioned path if it exists inside the

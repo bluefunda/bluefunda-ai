@@ -11,28 +11,6 @@ import (
 	"github.com/bluefunda/bluefunda-ai/internal/session"
 )
 
-func TestRemoteRequestPushesABranchOnly(t *testing.T) {
-	dir := t.TempDir()
-	gitT(t, dir, "init", "-q")
-	gitT(t, dir, "remote", "add", "origin", "git@github.com:acme/api.git")
-	t.Chdir(dir)
-
-	req, err := remoteRequest("Add tests for merge.go", "think", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !req.GetNoPullRequest() || req.GetPrompt() != "Add tests for merge.go" || req.GetModel() != "think" ||
-		len(req.GetRepos()) != 1 || req.GetRepos()[0] != "acme/api" {
-		t.Errorf("request = %+v", req)
-	}
-	if req, _ := remoteRequest("x", "", true); req.GetNoPullRequest() {
-		t.Error("--pr should ask for a pull request")
-	}
-	if _, err := remoteRequest("  ", "", false); err == nil {
-		t.Error("an empty task should be refused")
-	}
-}
-
 func TestTeleportTarget(t *testing.T) {
 	run := func(status, branch string, repos ...*pb.AgentRepoRun) *pb.GetAgentRunResponse {
 		names := []string{"acme/api", "acme/web"}

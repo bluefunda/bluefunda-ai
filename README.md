@@ -40,8 +40,8 @@ bai --think "design a retry strategy" # extended reasoning for hard problems
 bai --auto "add godoc to all exports" # auto-approve tool calls
 bai --worktree "try a risky refactor" # run in an isolated git worktree
 bai -c                                # resume your most recent session
-bai --remote "add tests for x.go"     # run it on the server (see Remote sessions)
-bai teleport <id>                     # continue a remote run here
+bai --remote "add tests for x.go"     # a normal session, also saved to the server (see Remote sessions)
+bai teleport <id>                     # continue a saved session anywhere
 ```
 
 Inside a session, type `/` for slash commands — `/model` to switch models, `/clear` to reset, `/help` for the rest. `Enter` sends, `Ctrl+C` interrupts the current turn (or quits when idle), `Ctrl+D` quits.
@@ -83,30 +83,45 @@ bai agent cancel <id>
 
 ### Remote sessions: `bai --remote` and `bai teleport`
 
-Like Claude Code's remote sessions: hand a task to the server, close the
-laptop, and pick it up later on any machine with the code **and the
-conversation**.
+`bai --remote` is a normal `bai` session on your machine — same tools, same
+files, TUI or `-p` — that also saves itself to the server after every turn.
+Continue it later on any machine with `bai teleport <id>`. Nothing runs on
+the server.
 
 ```bash
-cd ~/src/my-service
-bai --remote "add tests for merge.go"   # runs on the server; pushes a bai/… branch, no PR
-bai sessions --remote                   # your remote runs and their status
-bai agent status <id>                   # per repo: pushed, then "Continue here: bai teleport <id>"
-bai teleport <id>                       # check out the branch here and resume the run's conversation
+bai --remote "add tests for merge.go"   # prints: Remote session <id> — continue anywhere: bai teleport <id>
+bai --remote                            # an interactive session, saved the same way
+bai sessions --remote                   # your saved sessions (and background agent runs)
+bai teleport <id>                       # continue it here, from any folder
+bai sessions --remote --rm <id>         # delete a saved session
 ```
 
-- **Where it runs:** on BlueFunda's servers, from the repo as it is on GitHub
-  (push your local work first if the task needs it). Add `--pr` to also open
-  a pull request at the end.
-- **Teleport** fetches the run's branch, checks it out in the current repo
-  (refusing uncommitted changes) and opens a normal `bai` session on the run's
-  conversation, so you continue where it stopped. Nothing is pushed until you
-  push. `--chat=false` only checks the branch out.
-- **The conversation** is saved by the server next to the branch, in the
-  hidden ref `refs/bai/sessions/<branch>` (no branch, no PR; same access as the
-  code; secrets masked). Runs from before v1.92 start from their task and
-  summary instead.
-- Same one-time setup as `/agent`: `bai github connect`.
+- **Saving:** after each turn the conversation, model, repo (its GitHub
+  origin), branch, folder and machine are saved, plus whether the branch had
+  unpushed commits or uncommitted changes. Already in a normal session? Type
+  `/remote` to start saving from there. Upload never blocks the session; a
+  failure is shown once and the session stays saved locally.
+- **Privacy:** saved sessions are per user and kept 30 days after the last
+  save. System context isn't uploaded, results of reading secret files
+  (`.env`, `*.pem`, `*.key`, `id_rsa*`, `credentials*`) are replaced, and big
+  tool outputs are trimmed.
+- **Teleport** finds where to continue: the current folder if it is the
+  session's repo (or the session had no repo); otherwise a clone nearby (the
+  current folder's parent and children, `~`, `~/src`, `~/code`, `~/projects`,
+  `~/dev`, `~/bluefunda`) — it asks first — or a path you give, or it clones
+  the repo when you just press Enter. It checks out the session's branch when
+  origin has it (refusing uncommitted changes) and opens the conversation where
+  it left off; later turns keep saving under the same id. `--chat=false` only
+  checks the branch out.
+- **Code changes travel through git.** The server keeps the conversation, not
+  your files: teleport warns when the other machine had unpushed commits or
+  uncommitted changes, so push them there first.
+- Teleport also takes a background agent run's id (`bai agent run`): run it
+  in a clone of the run's repo to check out its branch and continue from it.
+
+Want the server to do the work instead? `bai agent run "…"` opens a pull
+request; `bai agent run --no-pr "…"` pushes a branch only (continue it with
+`bai teleport <id>`). Both need `bai github connect` once.
 
 **Scrolling and copying:** scroll the conversation with the mouse wheel, `PgUp`/`PgDn`, or arrow keys. To copy text, hold **Shift** while clicking and dragging — this hands selection back to the terminal when mouse-scroll mode is active.
 
@@ -126,9 +141,9 @@ bai init        # creates .bai/ for the current project
 | `bai login` / `logout` | Sign in / out via browser (OAuth device flow) |
 | `bai doctor` | Check configuration and connectivity |
 | `bai init` | Scaffold `.bai/` config for a project |
-| `bai sessions` | List past sessions; resume with `-c` or `--resume`. `--remote` lists your remote runs |
-| `bai --remote "task"` | Run a task on the server; it pushes a `bai/…` branch (no PR) |
-| `bai teleport <id>` | Continue a remote run here: its branch and its conversation |
+| `bai sessions` | List past sessions; resume with `-c` or `--resume`. `--remote` lists saved remote sessions and agent runs (`--rm <id>` deletes one) |
+| `bai --remote ["prompt"]` | A normal session that is also saved to the server after every turn |
+| `bai teleport <id>` | Continue a saved session (or a background agent run) on any machine |
 | `bai agent` | Background agent runs from the shell: `run`, `list`, `status`, `cancel` |
 | `bai github connect` | Connect your GitHub account (needed for remote and background runs) |
 | `bai chat` | Manage named chat sessions (list, start, history, title, stop) |
@@ -141,7 +156,7 @@ bai init        # creates .bai/ for the current project
 | `bai update` | Update bai to the latest release |
 | `bai completion` | Generate shell completions (bash, zsh, fish, PowerShell) |
 
-Useful flags: `--model`, `--fast`, `--think`, `--auto`, `--auto-apply`, `--max-turns`, `--max-budget-usd`, `--dir`, `--add-dir` (repeatable), `--image` (repeatable), `--worktree`, `-c`/`--continue`, `--resume`, `--print`, `--no-tools`, `--remote` (with `--pr`), `-o/--output {table,json,quiet}`.
+Useful flags: `--model`, `--fast`, `--think`, `--auto`, `--auto-apply`, `--max-turns`, `--max-budget-usd`, `--dir`, `--add-dir` (repeatable), `--image` (repeatable), `--worktree`, `-c`/`--continue`, `--resume`, `--print`, `--no-tools`, `--remote`, `-o/--output {table,json,quiet}`.
 
 **Images.** Send screenshots and diagrams with a message: press **Ctrl+V** (or type `/paste`) to attach the image on the clipboard, mention a file as `@shot.png`, or pass `--image shot.png`. On Linux, pasting needs `wl-paste` (Wayland) or `xclip` (X11). Up to 5 images per message; images over 5 MB are shrunk to fit. The model must be able to read images; on `auto` the request goes to one that can.
 

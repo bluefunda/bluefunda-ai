@@ -9,16 +9,19 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	pb "github.com/bluefunda/bluefunda-ai/api/proto/bff"
 	caigrpc "github.com/bluefunda/bluefunda-ai/internal/grpc"
 	"github.com/bluefunda/bluefunda-ai/internal/session"
 )
 
-// Remote sessions, as in Claude Code: `bai --remote "task"` runs the task on
-// the server (a background agent run) and pushes a branch, with no pull
-// request; `bai teleport <id>` checks that branch out here and continues in
-// a normal local session. `bai sessions --remote` lists them.
+// Remote sessions: `bai --remote ["prompt"]` is a normal local session that
+// also saves itself to the server after every turn (remote_session.go);
+// `bai teleport <id>` continues it anywhere (teleport_session.go). Teleport
+// also still takes a background agent run's id (`bai agent run`): it checks
+// out the run's branch here and continues in a local session.
 
 var (
 	rootRemote   bool
@@ -28,14 +31,21 @@ var (
 
 var teleportCmd = &cobra.Command{
 	Use:   "teleport <id>",
-	Short: "Continue a remote run here: check out its branch and open a session on it",
-	Long: `Brings a remote run (bai --remote) to this machine: fetches its branch, checks
-it out in the current repo, and opens a normal bai session that starts from
-what the run did. Run it inside a clone of the run's repo, with no
-uncommitted changes. Nothing is pushed; commit and push when you choose.`,
-	Example: `  bai --remote "Add tests for merge.go"   # runs on the server; close the laptop
-  bai sessions --remote                   # see it finished
-  bai teleport agent-batch-20261217-ab12  # branch checked out, session open`,
+	Short: "Continue a remote session (bai --remote) or a background agent run here",
+	Long: `Continues a session saved by bai --remote on this machine, from any folder:
+in the session's repo when you are in a clone of it, in a clone found nearby
+(it asks first), or in a path you give — or it clones the repo. It checks out
+the session's branch when origin has it, warns about work the other machine
+didn't push, and opens the conversation where it left off. A session without
+a repo continues in the current folder.
+
+It also takes a background agent run's id (bai agent run): run it inside a
+clone of the run's repo to check out the run's branch and continue from it.
+Nothing is pushed; commit and push when you choose.`,
+	Example: `  bai --remote "Add tests for merge.go"   # a normal session, saved to the server
+  bai sessions --remote                   # your saved sessions and agent runs
+  bai teleport 3f2a9c1e-…                 # continue it on any machine
+  bai teleport agent-batch-20261217-ab12  # a background run's branch, checked out`,
 	Args:         cobra.ExactArgs(1),
 	SilenceUsage: true,
 	RunE:         runTeleport,
@@ -43,53 +53,25 @@ uncommitted changes. Nothing is pushed; commit and push when you choose.`,
 
 // sessionsRemote: `bai sessions --remote` lists remote runs instead of the
 // local chat and code sessions.
-var sessionsRemote bool
+var (
+	sessionsRemote   bool
+	sessionsRemoteRm string
+)
 
 func init() {
-	rootCmd.Flags().BoolVar(&rootRemote, "remote", false, "Run the prompt on the server and push a branch (no pull request); continue with: bai teleport <id>")
-	rootCmd.Flags().BoolVar(&rootRemotePR, "pr", false, "With --remote: also open a pull request when the run ends")
+	rootCmd.Flags().BoolVar(&rootRemote, "remote", false, "Also save this session to the server after every turn; continue it anywhere with: bai teleport <id>")
+	// --pr belonged to the old server-run --remote; kept hidden to explain where it went.
+	rootCmd.Flags().BoolVar(&rootRemotePR, "pr", false, "")
+	_ = rootCmd.Flags().MarkHidden("pr")
 	teleportCmd.Flags().BoolVar(&teleportChat, "chat", true, "Open a bai session on the branch (--chat=false only checks it out)")
-	sessionsCmd.Flags().BoolVar(&sessionsRemote, "remote", false, "List remote runs (bai --remote) instead of local sessions")
+	sessionsCmd.Flags().BoolVar(&sessionsRemote, "remote", false, "List saved remote sessions (bai --remote) and background agent runs")
+	sessionsCmd.Flags().StringVar(&sessionsRemoteRm, "rm", "", "With --remote: delete a saved remote session")
 	rootCmd.AddCommand(teleportCmd)
 }
 
-// remoteRequest is the run `bai --remote` starts: the current folder's repo,
-// the prompt, and no pull request unless --pr.
-func remoteRequest(prompt, model string, openPR bool) (*pb.StartAgentRunRequest, error) {
-	if strings.TrimSpace(prompt) == "" {
-		return nil, errors.New(`say what the remote run should do: bai --remote "<task>"`)
-	}
-	start, err := backgroundRequest(nil, "", prompt, 0)
-	if err != nil {
-		return nil, err
-	}
-	start.Model, start.NoPullRequest = model, !openPR
-	return start, nil
-}
-
-// runRemote starts `bai --remote "<task>"`.
-func runRemote(args []string) error {
-	start, err := remoteRequest(strings.Join(args, " "), rootModel, rootRemotePR)
-	if err != nil {
-		return err
-	}
-	conn, cfg, err := bffConn()
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	ctx, cancel := caigrpc.ContextWithTimeout()
-	defer cancel()
-	resp, err := conn.Client.StartAgentRun(ctx, start)
-	if err != nil {
-		return agentRPCError("start the remote run", err)
-	}
-	p := printer(cfg)
-	p.Success(fmt.Sprintf("Started %s on %s, branch %s", resp.GetId(), strings.Join(start.GetRepos(), ", "), resp.GetBranch()))
-	p.Info("It runs on the server; you can close this machine.")
-	p.Info("Follow it: bai sessions --remote   ·   continue here when it ends: bai teleport " + resp.GetId())
-	return nil
-}
+// errRemotePR explains where --pr went: --remote no longer runs on the server.
+var errRemotePR = errors.New("--remote now saves a normal local session to the server (continue it with bai teleport <id>); " +
+	"for a server run that opens a pull request use: bai agent run \"<task>\" (or bai agent run --no-pr for a branch only)")
 
 // teleportTarget is the run's work for the repo of the current folder: its
 // branch and the repo's progress. It refuses a run still going, one not on
@@ -143,6 +125,24 @@ func teleportPrompt(run *pb.AgentRunSummary, repo *pb.AgentRepoRun) string {
 }
 
 func runTeleport(_ *cobra.Command, args []string) error {
+	// A session saved by bai --remote first; an id the server doesn't know
+	// (or a server without saved sessions) falls through to agent runs.
+	ctx, cancel := caigrpc.ContextWithTimeout()
+	info, transcript, err := bffSessionStore{}.Get(ctx, args[0])
+	cancel()
+	switch status.Code(err) {
+	case codes.OK:
+		return runSessionTeleport(info, transcript, newTermPrompter(), execGit)
+	case codes.NotFound, codes.Unimplemented, codes.InvalidArgument:
+	default:
+		return remoteErr("find the session", err)
+	}
+	return runRunTeleport(args)
+}
+
+// runRunTeleport continues a background agent run: its branch, checked out
+// in this clone of its repo.
+func runRunTeleport(args []string) error {
 	here, err := repoOfDir(".")
 	if err != nil {
 		return errors.New("run bai teleport inside a clone of the run's repo")

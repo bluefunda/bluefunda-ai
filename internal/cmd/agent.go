@@ -35,6 +35,7 @@ var (
 	agentCoverage  float64
 	agentMaxRounds int
 	agentWait      bool
+	agentNoPR      bool
 	agentLimit     int
 	agentDocs      bool
 )
@@ -66,7 +67,8 @@ need no prompt: they use the docs-writer and test-writer standard tasks.`,
   cd ~/src                                 # a folder with several repos
   bai agent run --docs --repo cai-gw --repo odata-mcp
 
-  bai agent run --repo bluefunda/cai-gw "Rename the env var FOO to BAR everywhere"`,
+  bai agent run --repo bluefunda/cai-gw "Rename the env var FOO to BAR everywhere"
+  bai agent run --no-pr "Try a fix for the flaky test"   # a branch only; bai teleport <id> to continue`,
 	Args: cobra.ArbitraryArgs,
 	RunE: runAgentRun,
 }
@@ -108,6 +110,7 @@ func init() {
 	f.Float64Var(&agentCoverage, "coverage", 0, "Go test coverage goal in percent; the run goes in rounds until it is met")
 	f.IntVar(&agentMaxRounds, "max-rounds", 0, "most rounds per repo (default 3, or 8 with --coverage)")
 	f.BoolVar(&agentWait, "wait", false, "wait and show progress until the run ends")
+	f.BoolVar(&agentNoPR, "no-pr", false, "push each repo's branch and stop there, no pull request (continue it with bai teleport <id>)")
 
 	agentListCmd.Flags().IntVar(&agentLimit, "limit", 20, "most runs to show")
 	agentStatusCmd.Flags().BoolVarP(&agentWait, "watch", "w", false, "keep showing progress until the run ends")
@@ -141,6 +144,7 @@ func runAgentRun(cmd *cobra.Command, args []string) error {
 	defer cancel()
 	start.Model, start.Base, start.Branch, start.Allowed, start.Check = agentModel, agentBase, agentBranch, agentAllowed, agentCheck
 	start.Title, start.Body, start.TimeoutMinutes, start.MaxRounds = agentTitle, agentBody, int32(agentTimeout), int32(agentMaxRounds)
+	start.NoPullRequest = agentNoPR
 	resp, err := conn.Client.StartAgentRun(ctx, start)
 	if err != nil {
 		return agentRPCError("start the run", err)

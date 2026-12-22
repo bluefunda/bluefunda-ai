@@ -39,6 +39,12 @@ service BFFService {
   rpc ListAgentRuns(ListAgentRunsRequest) returns (ListAgentRunsResponse);
   rpc GetAgentRun(GetAgentRunRequest) returns (GetAgentRunResponse);
   rpc CancelAgentRun(CancelAgentRunRequest) returns (CancelAgentRunResponse);
+
+  // Code sessions saved by `bai --remote`, so `bai teleport` can continue them anywhere.
+  rpc SaveCodeSession(SaveCodeSessionRequest) returns (SaveCodeSessionResponse);
+  rpc ListCodeSessions(ListCodeSessionsRequest) returns (ListCodeSessionsResponse);
+  rpc GetCodeSession(GetCodeSessionRequest) returns (GetCodeSessionResponse);
+  rpc DeleteCodeSession(DeleteCodeSessionRequest) returns (DeleteCodeSessionResponse);
 }
 
 // User info messages
@@ -419,3 +425,38 @@ message CancelAgentRunRequest {
 }
 
 message CancelAgentRunResponse {}
+
+// CodeSessionInfo describes a session saved by `bai --remote`. id matches
+// [A-Za-z0-9_-]{1,64}; created_at and updated_at are unix seconds set by the server.
+message CodeSessionInfo {
+  string id = 1;
+  string title = 2;
+  string repo = 3;      // owner/name, "" when the session had no repo
+  string branch = 4;
+  string base = 5;      // the repo's default branch
+  string folder = 6;    // basename of the working directory
+  string host = 7;      // machine the session was saved from
+  string model = 8;
+  int32 messages = 9;
+  int32 unpushed_commits = 10;
+  bool uncommitted_changes = 11;
+  string head_commit = 12;
+  int64 created_at = 13;
+  int64 updated_at = 14;
+}
+
+// transcript is the gzip of the session's JSONL file (at most 3 MiB).
+message SaveCodeSessionRequest {
+  CodeSessionInfo info = 1;
+  bytes transcript = 2;
+}
+message SaveCodeSessionResponse { CodeSessionInfo info = 1; }
+message ListCodeSessionsRequest { int32 limit = 1; }
+message ListCodeSessionsResponse { repeated CodeSessionInfo sessions = 1; }
+message GetCodeSessionRequest { string id = 1; }
+message GetCodeSessionResponse {
+  CodeSessionInfo info = 1;
+  bytes transcript = 2;
+}
+message DeleteCodeSessionRequest { string id = 1; }
+message DeleteCodeSessionResponse {}

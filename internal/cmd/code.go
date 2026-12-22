@@ -570,6 +570,27 @@ func runAgenticSession(args []string) error {
 
 	sessPath, _ := session.Path(workDir, sessionID)
 
+	// --- Remote session: also save to the server after every turn ---
+	// (--remote, a teleported session, or /remote later). Nothing runs on the
+	// server; the last turn's upload gets a moment to finish before exit.
+	if codeRemote {
+		var warn func(string)
+		if codePrint {
+			warn = func(m string) { fmt.Fprintln(os.Stderr, "[bai] "+m) }
+		}
+		line := startRemoteSync(sessionID, workDir, model, warn)
+		if codePrint {
+			fmt.Fprintln(os.Stderr, "[bai] "+line)
+		} else {
+			p.Info(line)
+		}
+	}
+	defer func() {
+		if s := activeRemoteSync(); s != nil {
+			s.Flush(15 * time.Second)
+		}
+	}()
+
 	// --- Audit logging (#81) ---
 	auditLog, _ := audit.NewLogger(sessionID)
 	defer auditLog.Close()
@@ -752,10 +773,16 @@ func runAgenticSession(args []string) error {
 			turns++
 			isFirstTurn = false
 			// Persist session after every turn (#82).
-			session.Save(sessPath, toSessionMsgs(history)) //nolint:errcheck
+			persistSession(sessPath, history)
 			if loopErr != nil {
 				if !caigrpc.IsAuthError(loopErr) {
 					ch <- tui.StreamEvent{Kind: "error", ErrMsg: ui.RewriteError(loopErr)}
+				}
+			}
+			// A failed remote save (from an earlier turn's upload), shown once.
+			if s := activeRemoteSync(); s != nil {
+				if w := s.takeWarning(); w != "" {
+					ch <- tui.StreamEvent{Kind: "usage_warning", ErrMsg: w}
 				}
 			}
 			ch <- tui.StreamEvent{Kind: "done"}
@@ -794,7 +821,7 @@ func runAgenticSession(args []string) error {
 		}
 		history = compacted
 		snap.publish(history)
-		session.Save(sessPath, toSessionMsgs(history)) //nolint:errcheck
+		persistSession(sessPath, history)
 		return fmt.Sprintf("Compacted the conversation into a summary: ~%s → ~%s tokens.",
 			humanTokens(before), humanTokens(estimateTokens(history))), nil
 	})
@@ -812,7 +839,12 @@ func runAgenticSession(args []string) error {
 		// First wins on a name clash: the user's .bai/commands override
 		// the built-in commands.
 		CustomCommands: mergeSlashCommands(loadCustomSlashCommands("."), sessionSlashCommands, promptCommands(),
-			[]tui.SlashCommand{permissionsCommand(permSources, sessionAllow), agentsCommand(), agentSlashCommand(), todosCommand(), skillsCommand(), compactCmd},
+			[]tui.SlashCommand{permissionsCommand(permSources, sessionAllow), agentsCommand(), agentSlashCommand(), todosCommand(), skillsCommand(), compactCmd,
+				remoteCommand(&turnMu, func() string {
+					line := startRemoteSync(sessionID, workDir, model, nil)
+					persistSession(sessPath, history)
+					return line
+				})},
 			skillCommands(tools.Skills())),
 		RetryFn:   retryFn,
 		NoticesFn: sessionRuns.notices,
@@ -854,7 +886,7 @@ func runAgenticSession(args []string) error {
 			defer turnMu.Unlock()
 			defer func() { snap.publish(history) }()
 			return rewind(checkpoints, &history, turn, code, chat, func() {
-				session.Save(sessPath, toSessionMsgs(history)) //nolint:errcheck
+				persistSession(sessPath, history)
 			})
 		},
 		ShellFn: func(command string) (string, error) {
@@ -1062,7 +1094,7 @@ func runCodePrint(
 			turns++
 			var loopErr error
 			history, structured, loopErr = runPrintTurn(history, userMsg, schema, ch, loop, images...)
-			session.Save(sessPath, toSessionMsgs(history)) //nolint:errcheck
+			persistSession(sessPath, history)
 			if loopErr != nil {
 				ch <- tui.StreamEvent{Kind: "error", ErrMsg: ui.RewriteError(loopErr)}
 			}
@@ -1391,14 +1423,14 @@ func agenticLoopTUI(
 				if compacted, compactErr := compactHistory(conn, chatID, model, history, "", 4); compactErr == nil {
 					history = compacted
 					lastPromptTokens = 0
-					session.Save(sessPath, toSessionMsgs(history)) //nolint:errcheck
+					persistSession(sessPath, history)
 					ch <- tui.StreamEvent{Kind: "chunk", Chunk: "✅ History compacted. Continuing...\n\n"}
 				} else {
 					fmt.Fprintf(os.Stderr, "[bai] context compaction failed, dropping oldest turns\n")
 					ch <- tui.StreamEvent{Kind: "chunk", Chunk: "\n⚠ Compaction failed — dropping oldest turns...\n"}
 					history = dropOldestTurns(history, maxContextTokens*4/5)
 					lastPromptTokens = 0
-					session.Save(sessPath, toSessionMsgs(history)) //nolint:errcheck
+					persistSession(sessPath, history)
 					// If dropping still leaves us over the limit (e.g. large tool results
 					// from GitHub issues exceed the model's context window), bail now with
 					// a clear message rather than looping on every subsequent iteration.
@@ -1493,7 +1525,7 @@ func agenticLoopTUI(
 				}
 				history = dropOldestTurns(history, dropTarget)
 				lastPromptTokens = 0
-				session.Save(sessPath, toSessionMsgs(history)) //nolint:errcheck
+				persistSession(sessPath, history)
 				contextRetries++
 				iteration--
 				continue

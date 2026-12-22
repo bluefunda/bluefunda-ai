@@ -52,6 +52,9 @@ const instructions = `BlueRequests is BlueFunda's SAP change and release managem
 	`change requests (CRs), their comments and stages, and the caller's A4H (SAP ABAP developer edition) ` +
 	`session. Every call acts as the signed-in user. Look a CR up (get_change_request or ` +
 	`list_change_requests) before changing it, and confirm the CR ID with the user when it is ambiguous. ` +
+	`create_change_request also opens the CR's GitHub issue in the project's bound repo (pass repo when ` +
+	`the project has several; list_project_repos lists them). Link the CR's pull request with ` +
+	`link_pull_request once it is open. ` +
 	`Starting an A4H session takes several minutes: poll a4h_session_status until the state is ` +
 	`sap_running before giving the user connection details.`
 
@@ -159,6 +162,39 @@ func (s *Server) explain(err error) error {
 		return fmt.Errorf("BlueRequests is not responding; try again shortly (%s)", status.Convert(err).Message())
 	}
 	return err
+}
+
+var errNoAPI = errors.New("GitHub links and creating change requests are not configured in this server")
+
+// crRepo reads CR id and resolves name among its project's bound repos.
+func (s *Server) crRepo(ctx context.Context, id, name string) (ChangeRequest, requests.Repo, error) {
+	if err := required("change_request_id", id); err != nil {
+		return ChangeRequest{}, requests.Repo{}, err
+	}
+	if s.api == nil {
+		return ChangeRequest{}, requests.Repo{}, errNoAPI
+	}
+	r, err := call(ctx, s, func(ctx context.Context, c trmpb.BFFServiceClient) (*trmpb.GetChangeRequestResponse, error) {
+		return c.GetChangeRequest(ctx, &trmpb.GetChangeRequestRequest{Id: id})
+	})
+	if err != nil {
+		return ChangeRequest{}, requests.Repo{}, err
+	}
+	cr := crOf(r.GetChangeRequest())
+	if cr.ID == "" || cr.ProjectID == "" {
+		return ChangeRequest{}, requests.Repo{}, fmt.Errorf("change request %s not found", id)
+	}
+	repos, err := s.api.ProjectRepos(ctx, cr.ProjectID)
+	if err != nil {
+		return ChangeRequest{}, requests.Repo{}, s.explain(err)
+	}
+	repo, err := requests.ResolveRepo(repos, name)
+	return cr, repo, err
+}
+
+// issueBody is a CR's issue text: its description and where it is tracked.
+func issueBody(crID, description string) string {
+	return strings.TrimSpace(description) + "\n\n---\nTracked in BlueRequests CR " + crID + "."
 }
 
 func required(name, v string) error {
@@ -282,6 +318,35 @@ type CRIDIn struct {
 
 type CROut struct {
 	ChangeRequest ChangeRequest `json:"change_request"`
+	// Issue is the GitHub issue create_change_request opened for the CR.
+	Issue *requests.Link `json:"issue,omitempty"`
+	// IssueNote says why no issue was opened, when one wasn't.
+	IssueNote string `json:"issue_note,omitempty"`
+}
+
+type ReposIn struct {
+	ProjectID string `json:"project_id" jsonschema:"numeric ID of the project"`
+}
+
+type ReposOut struct {
+	Repos []requests.Repo `json:"repos"`
+}
+
+type CreateIssueIn struct {
+	ChangeRequestID string `json:"change_request_id" jsonschema:"change request ID"`
+	Repo            string `json:"repo,omitempty" jsonschema:"bound repo to open the issue in (owner/name or name); needed only when the CR's project has more than one"`
+	Title           string `json:"title,omitempty" jsonschema:"issue title; the CR's short description when omitted"`
+	Body            string `json:"body,omitempty" jsonschema:"issue body; the CR's description when omitted"`
+}
+
+type LinkPRIn struct {
+	ChangeRequestID string `json:"change_request_id" jsonschema:"change request ID"`
+	Repo            string `json:"repo,omitempty" jsonschema:"bound repo the pull request is in (owner/name or name); needed only when the CR's project has more than one"`
+	Number          int    `json:"number" jsonschema:"pull request number"`
+}
+
+type LinkOut struct {
+	Link requests.Link `json:"link"`
 }
 
 type CreateCRIn struct {
@@ -291,6 +356,8 @@ type CreateCRIn struct {
 	RequestType string `json:"request_type,omitempty" jsonschema:"request type as the project names it, e.g. Enhancement or Break-fix; an invalid value is answered with the valid ones"`
 	Severity    string `json:"severity,omitempty" jsonschema:"severity as the project names it, e.g. High, Medium or Low; an invalid value is answered with the valid ones"`
 	Assignee    string `json:"assignee,omitempty" jsonschema:"email (or exact name) of the user to assign"`
+	Repo        string `json:"repo,omitempty" jsonschema:"bound GitHub repo to open the CR's issue in (owner/name or name); needed only when the project has more than one"`
+	NoIssue     bool   `json:"no_issue,omitempty" jsonschema:"do not open a GitHub issue for the CR"`
 }
 
 type UpdateCRIn struct {
@@ -389,6 +456,26 @@ func (s *Server) registerReads() {
 			return nil, out, nil
 		})
 
+	mcp.AddTool(s.Server, &mcp.Tool{Name: "list_project_repos", Description: "List the GitHub repos bound to a project: where its change requests' issues and pull requests live.", Annotations: readOnly},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in ReposIn) (*mcp.CallToolResult, ReposOut, error) {
+			if err := required("project_id", in.ProjectID); err != nil {
+				return nil, ReposOut{}, err
+			}
+			if s.api == nil {
+				return nil, ReposOut{}, errNoAPI
+			}
+			ctx, cancel := context.WithTimeout(ctx, callTimeout)
+			defer cancel()
+			repos, err := s.api.ProjectRepos(ctx, in.ProjectID)
+			if err != nil {
+				return nil, ReposOut{}, s.explain(err)
+			}
+			if repos == nil {
+				repos = []requests.Repo{}
+			}
+			return nil, ReposOut{Repos: repos}, nil
+		})
+
 	mcp.AddTool(s.Server, &mcp.Tool{Name: "get_change_request", Description: "Get one change request by ID.", Annotations: readOnly},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in CRIDIn) (*mcp.CallToolResult, CROut, error) {
 			if err := required("id", in.ID); err != nil {
@@ -441,10 +528,27 @@ func (s *Server) registerWrites() {
 				return nil, CROut{}, err
 			}
 			if s.api == nil {
-				return nil, CROut{}, errors.New("creating change requests is not configured in this server")
+				return nil, CROut{}, errNoAPI
 			}
 			ctx, cancel := context.WithTimeout(ctx, callTimeout)
 			defer cancel()
+			// Pick the issue's repo before creating anything, so a wrong or
+			// missing repo never leaves a CR without its issue.
+			var repo requests.Repo
+			note := ""
+			if in.NoIssue {
+				note = "no issue: no_issue was set"
+			} else {
+				repos, err := s.api.ProjectRepos(ctx, in.ProjectID)
+				if err != nil {
+					return nil, CROut{}, s.explain(err)
+				}
+				if repo, err = requests.ResolveRepo(repos, in.Repo); errors.Is(err, requests.ErrNoRepos) {
+					note = "no issue: " + err.Error()
+				} else if err != nil {
+					return nil, CROut{}, err
+				}
+			}
 			id, err := s.api.CreateChangeRequest(ctx, requests.NewChangeRequest{
 				Title: in.Title, Description: in.Description, ProjectID: in.ProjectID,
 				RequestType: in.RequestType, Severity: in.Severity, Assignee: in.Assignee,
@@ -457,10 +561,53 @@ func (s *Server) registerWrites() {
 			r, err := call(ctx, s, func(ctx context.Context, c trmpb.BFFServiceClient) (*trmpb.GetChangeRequestResponse, error) {
 				return c.GetChangeRequest(ctx, &trmpb.GetChangeRequestRequest{Id: id})
 			})
-			if err != nil || r.GetChangeRequest().GetId() == "" {
-				return nil, CROut{ChangeRequest: ChangeRequest{ID: id, Description: in.Description, ProjectID: in.ProjectID}}, nil
+			out := CROut{ChangeRequest: ChangeRequest{ID: id, Description: in.Description, ProjectID: in.ProjectID}, IssueNote: note}
+			if err == nil && r.GetChangeRequest().GetId() != "" {
+				out.ChangeRequest = crOf(r.GetChangeRequest())
 			}
-			return nil, CROut{ChangeRequest: crOf(r.GetChangeRequest())}, nil
+			if repo.ID != "" {
+				// The CR exists now: an issue failure is reported, not fatal.
+				link, err := s.api.CreateIssue(ctx, id, repo.ID, in.Title, issueBody(id, in.Description))
+				if err != nil {
+					out.IssueNote = fmt.Sprintf("CR %s was created, but opening its issue in %s failed: %v (retry with create_issue)", id, repo.FullName, s.explain(err))
+				} else {
+					out.Issue = &link
+				}
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(s.Server, &mcp.Tool{Name: "create_issue", Description: "Open a GitHub issue for an existing change request in one of its project's bound repos, and link it to the CR.", Annotations: additive},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in CreateIssueIn) (*mcp.CallToolResult, LinkOut, error) {
+			cr, repo, err := s.crRepo(ctx, in.ChangeRequestID, in.Repo)
+			if err != nil {
+				return nil, LinkOut{}, err
+			}
+			body := in.Body
+			if strings.TrimSpace(body) == "" {
+				body = issueBody(cr.ID, cr.Description)
+			}
+			link, err := s.api.CreateIssue(ctx, cr.ID, repo.ID, in.Title, body)
+			if err != nil {
+				return nil, LinkOut{}, s.explain(err)
+			}
+			return nil, LinkOut{Link: link}, nil
+		})
+
+	mcp.AddTool(s.Server, &mcp.Tool{Name: "link_pull_request", Description: "Link an open GitHub pull request to a change request. When the CR's workflow reaches its merge step, BlueRequests merges the linked pull requests.", Annotations: additive},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in LinkPRIn) (*mcp.CallToolResult, LinkOut, error) {
+			if in.Number <= 0 {
+				return nil, LinkOut{}, errors.New("number is required: the pull request number")
+			}
+			cr, repo, err := s.crRepo(ctx, in.ChangeRequestID, in.Repo)
+			if err != nil {
+				return nil, LinkOut{}, err
+			}
+			link, err := s.api.LinkPullRequest(ctx, cr.ID, repo.ID, in.Number)
+			if err != nil {
+				return nil, LinkOut{}, s.explain(err)
+			}
+			return nil, LinkOut{Link: link}, nil
 		})
 
 	mcp.AddTool(s.Server, &mcp.Tool{Name: "update_change_request", Description: "Change fields of a change request. Only the fields given are changed.", Annotations: overwrites},

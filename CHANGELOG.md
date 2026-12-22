@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.95.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.95.0...v1.95.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **cli:** suggest the command for a typo instead of sending it to the model, and explain that bai agent needs a repo ([#538](https://github.com/bluefunda/bluefunda-ai/issues/538)) ([05d0d37](https://github.com/bluefunda/bluefunda-ai/commit/05d0d3735021fee1e9e3a8464cf65462fa4781f3))
+
 ## [1.95.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.94.1...v1.95.0) (2026-12-22)
 
 

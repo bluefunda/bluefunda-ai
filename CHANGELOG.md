@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.96.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.95.1...v1.96.0) (2026-12-22)
+
+
+### Features
+
+* **code:** send images with a message (Ctrl+V paste, [@image](https://github.com/image), --image) ([#534](https://github.com/bluefunda/bluefunda-ai/issues/534)) ([a28a7d9](https://github.com/bluefunda/bluefunda-ai/commit/a28a7d92eda77feaa27c1e00f24ca5d0f4de961d))
+
 ## [1.95.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.95.0...v1.95.1) (2026-12-22)
 
 

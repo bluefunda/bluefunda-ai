@@ -59,7 +59,7 @@ var sessionsCmd = &cobra.Command{
 
 func runSessionsList(cmd *cobra.Command, args []string) error {
 	if sessionsRemote {
-		return runAgentList(cmd, args)
+		return runRemoteSessions(cmd, args)
 	}
 	cwd, _ := os.Getwd()
 	codeSessions, _ := session.List(cwd)

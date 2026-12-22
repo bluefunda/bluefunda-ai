@@ -34,6 +34,23 @@ func compactCommand(turnMu *sync.Mutex, run func(focus string) (string, error)) 
 	}
 }
 
+// remoteCommand is /remote: save this session to the server after every turn
+// from now on, so bai teleport can continue it anywhere. start turns saving
+// on, saves what there is so far and returns the line to show.
+func remoteCommand(turnMu *sync.Mutex, start func() string) tui.SlashCommand {
+	return tui.SlashCommand{
+		Name:        "/remote",
+		Description: "Save this session to the server after every turn, to continue it anywhere: bai teleport <id>",
+		Run: func(string) (string, error) {
+			if !turnMu.TryLock() {
+				return "", errTurnRunning
+			}
+			defer turnMu.Unlock()
+			return start(), nil
+		},
+	}
+}
+
 // humanTokens formats a token count as "850" or "12.3k".
 func humanTokens(n int) string {
 	if n < 1000 {

@@ -69,9 +69,10 @@ var rootCmd = &cobra.Command{
   bai --think                        extended thinking mode
   bai --auto "add godoc to exports"  auto-approve all tool calls
   bai -c                             resume most recent session
-  bai --remote "add tests for x.go"  run it on the server; a branch, no PR
-  bai teleport <id>                  continue a remote run here
+  bai --remote "add tests for x.go"  a normal session, also saved to the server
+  bai teleport <id>                  continue a saved session (or agent run) anywhere
   bai agent run "fix the flaky test" server does it and opens a pull request (needs a repo)
+  bai agent run --no-pr "…"          server does it and pushes a branch only
   bai agent list                     your background agent runs
   bai login                          sign in`,
 	Args: cobra.ArbitraryArgs,
@@ -99,9 +100,10 @@ func runDefault(cmd *cobra.Command, args []string) error {
 		fmt.Println("  bai doctor    check configuration and connectivity")
 		return nil
 	}
-	if rootRemote {
-		return runRemote(args)
+	if rootRemotePR {
+		return errRemotePR
 	}
+	codeRemote = rootRemote
 	// Sync root flags → shared code vars so the agentic loop can read them.
 	codeModel = rootModel
 	codeAuto = rootAuto

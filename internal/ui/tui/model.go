@@ -144,6 +144,7 @@ type SessionConfig struct {
 	RepoName       string                        // git repo name shown in header
 	ResumeTitle    string                        // set when auto-resuming a past session
 	IsResume       bool                          // true = resuming; isNewChat starts false
+	PriorTurns     []PriorTurn                   // a resumed session's earlier prompts and answers, shown on open
 	ListSessionsFn func() ([]SessionInfo, error) // nil = listing not available
 	AccountFn      func() (*AccountInfo, error)  // nil = account info not available
 	UsageFn        func() (*UsageInfo, error)    // nil = usage not available
@@ -466,7 +467,20 @@ func New(cfg SessionConfig, submit SubmitFn) Model {
 		welcome += fmt.Sprintf("  ·  code  ·  dir: %s", cfg.WorkDir)
 	}
 	m.messages = append(m.messages, newSystemMessage(welcome))
+	for _, t := range cfg.PriorTurns {
+		if t.User {
+			m.messages = append(m.messages, newUserMessage(t.Content))
+		} else {
+			m.messages = append(m.messages, ChatMessage{Role: RoleAssistant, Content: t.Content, Timestamp: time.Now()})
+		}
+	}
 	return m
+}
+
+// PriorTurn is one earlier prompt (User) or answer of a resumed session, shown when it opens.
+type PriorTurn struct {
+	User    bool
+	Content string
 }
 
 func (m Model) Init() tea.Cmd {

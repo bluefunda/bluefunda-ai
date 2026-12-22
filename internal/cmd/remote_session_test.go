@@ -233,14 +233,73 @@ func TestRemoteSyncerWarnsOnce(t *testing.T) {
 	}
 }
 
-func TestWithToolCalls(t *testing.T) {
+func TestToSessionMsgsKeepsToolCalls(t *testing.T) {
 	history := []codeMessage{
 		{Role: "user", Content: "x"},
 		{Role: "assistant", ToolCalls: []codeToolCall{{ID: "1", Type: "function", Function: codeFuncCall{Name: "read_file", Arguments: `{"path":".env"}`}}}},
 	}
-	out := withToolCalls(toSessionMsgs(history), history)
-	if len(out[1].ToolCalls) != 1 || out[1].ToolCalls[0].Function.Arguments != `{"path":".env"}` {
-		t.Errorf("tool calls not carried: %+v", out[1])
+	out := toSessionMsgs(history)
+	if len(out[1].ToolCalls) != 1 || out[1].ToolCalls[0].Function.Name != "read_file" || out[1].ToolCalls[0].Function.Arguments != `{"path":".env"}` {
+		t.Errorf("tool calls not saved: %+v", out[1])
+	}
+}
+
+// A saved session round-trips: tool calls come back, system context is skipped.
+func TestFromSessionMsgsRoundTrip(t *testing.T) {
+	history := []codeMessage{
+		{Role: "user", Content: "list files"},
+		{Role: "assistant", ToolCalls: []codeToolCall{{ID: "c1", Type: "function", Function: codeFuncCall{Name: "bash", Arguments: `{"command":"ls"}`}}}},
+		{Role: "tool", ToolCallID: "c1", Content: "a.go"},
+		{Role: "assistant", Content: "There is a.go."},
+	}
+	saved := append([]session.Message{{Role: "system", Content: "workspace overview"}}, toSessionMsgs(history)...)
+	got := fromSessionMsgs(saved)
+	if len(got) != 4 || got[0].Role != "user" {
+		t.Fatalf("got %d messages starting %q, want the 4 non-system ones", len(got), got[0].Role)
+	}
+	if len(got[1].ToolCalls) != 1 || got[1].ToolCalls[0].Function.Name != "bash" || got[2].ToolCallID != "c1" {
+		t.Errorf("tool pair lost: %+v / %+v", got[1], got[2])
+	}
+}
+
+// Sessions saved by older versions have tool results without their calls: they're dropped,
+// with the empty assistant turn, instead of failing the next request.
+func TestRepairToolPairs(t *testing.T) {
+	old := []session.Message{
+		{Role: "system", Content: "ctx"},
+		{Role: "user", Content: "can we use this?"},
+		{Role: "assistant", Content: ""},
+		{Role: "tool", ToolCallID: "fc_0eac94e9", Content: "result"},
+		{Role: "assistant", Content: "Yes."},
+		{Role: "user", Content: "what is the previous command?"},
+	}
+	got := fromSessionMsgs(old)
+	roles := []string{}
+	for _, m := range got {
+		roles = append(roles, m.Role)
+	}
+	if strings.Join(roles, ",") != "user,assistant,user" || got[1].Content != "Yes." {
+		t.Errorf("repaired roles = %v", roles)
+	}
+}
+
+func TestPriorTurns(t *testing.T) {
+	history := []codeMessage{
+		{Role: "user", Content: "q1"},
+		{Role: "assistant", ToolCalls: []codeToolCall{{ID: "c"}}},
+		{Role: "tool", ToolCallID: "c", Content: "out"},
+		{Role: "assistant", Content: "a1"},
+	}
+	got := priorTurns(history)
+	if len(got) != 2 || !got[0].User || got[0].Content != "q1" || got[1].User || got[1].Content != "a1" {
+		t.Errorf("prior turns = %+v", got)
+	}
+	var many []codeMessage
+	for i := 0; i < 30; i++ {
+		many = append(many, codeMessage{Role: "user", Content: "q"}, codeMessage{Role: "assistant", Content: "a"})
+	}
+	if n := len(priorTurns(many)); n != 20 {
+		t.Errorf("shown %d turns, want the last 20", n)
 	}
 }
 

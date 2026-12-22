@@ -71,12 +71,19 @@ var rootCmd = &cobra.Command{
   bai -c                             resume most recent session
   bai --remote "add tests for x.go"  run it on the server; a branch, no PR
   bai teleport <id>                  continue a remote run here
+  bai agent run "fix the flaky test" server does it and opens a pull request (needs a repo)
+  bai agent list                     your background agent runs
   bai login                          sign in`,
 	Args: cobra.ArbitraryArgs,
 	RunE: runDefault,
 }
 
 func runDefault(cmd *cobra.Command, args []string) error {
+	// `bai agnet list`: root takes any words as a prompt, so a mistyped command would go to
+	// the model (and to login when signed out). Stop it with a suggestion first.
+	if err := mistypedCommand(cmd, args); err != nil {
+		return err
+	}
 	cfg := loadConfig()
 	// BAI_TOKEN_COMMAND signs a headless run in without `bai login`
 	// (bai-runner); bffConn uses it.

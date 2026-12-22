@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -44,12 +45,42 @@ var (
 var agentPollEvery = 20 * time.Second
 
 var agentCmd = &cobra.Command{
-	Use:   "agent",
+	Use:   "agent [prompt]",
 	Short: "Run agents in the background on the server: one pull request per repo",
 	Long: `Background agent runs work on the server, not on this machine: start one and
 close the laptop. Each repo gets a branch and a pull request for you to review
 and merge. Runs act for you: you need your GitHub account connected in the CAI
-app, and write access to each repo.`,
+app, and write access to each repo.
+
+bai agent "<task>" is short for bai agent run "<task>" and takes the same flags.`,
+	Example: `  bai agent "fix the flaky test"            # same as: bai agent run "fix the flaky test"
+  bai agent --no-pr "try a fix"             # a branch only
+  bai agent list                            # your runs
+  bai agent status <id> --watch             # follow one`,
+	Args:         cobra.ArbitraryArgs,
+	SilenceUsage: true,
+	RunE:         runAgentShortcut,
+}
+
+// runAgentShortcut makes `bai agent "<task>"` start a run like `bai agent run "<task>"`.
+// With no task and no run flag it shows the help, and a mistyped subcommand
+// (`bai agent lst`) gets a suggestion instead of starting a run named "lst".
+func runAgentShortcut(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 && !agentRunFlagSet() {
+		return cmd.Help()
+	}
+	if err := mistypedCommand(cmd, args); err != nil {
+		return err
+	}
+	return runAgentRun(cmd, args)
+}
+
+// agentRunFlagSet reports whether any of `bai agent run`'s flags was given (they are shared
+// with `bai agent`), so `bai agent --docs` starts a run though it has no prompt.
+func agentRunFlagSet() bool {
+	set := false
+	agentRunCmd.Flags().Visit(func(*pflag.Flag) { set = true })
+	return set
 }
 
 var agentRunCmd = &cobra.Command{
@@ -114,6 +145,10 @@ func init() {
 
 	agentListCmd.Flags().IntVar(&agentLimit, "limit", 20, "most runs to show")
 	agentStatusCmd.Flags().BoolVarP(&agentWait, "watch", "w", false, "keep showing progress until the run ends")
+
+	// `bai agent "<task>"` takes the same flags as `bai agent run`: the same flag objects, so
+	// a flag given either way sets the same variable.
+	agentCmd.Flags().AddFlagSet(agentRunCmd.Flags())
 
 	agentCmd.AddCommand(agentRunCmd, agentListCmd, agentStatusCmd, agentCancelCmd)
 	// Errors here are messages for the user, not misuse: no usage dump.

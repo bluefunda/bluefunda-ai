@@ -38,11 +38,11 @@ func mistypedCommand(root *cobra.Command, args []string) error {
 		return nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "unknown command %q for %q\n\nDid you mean this?\n", first, root.Name())
+	fmt.Fprintf(&b, "unknown command %q for %q\n\nDid you mean this?\n", first, root.CommandPath())
 	for _, s := range suggestions {
-		fmt.Fprintf(&b, "\t%s %s\n", root.Name(), strings.Join(append([]string{s}, words[1:]...), " "))
+		fmt.Fprintf(&b, "\t%s %s\n", root.CommandPath(), strings.Join(append([]string{s}, words[1:]...), " "))
 	}
-	fmt.Fprintf(&b, "\nTo ask the AI instead, quote it: %s %q\nRun '%s --help' for usage.", root.Name(), strings.Join(words, " "), root.Name())
+	fmt.Fprintf(&b, "\nTo ask the AI instead, quote it: %s %q\nRun '%s --help' for usage.", root.CommandPath(), strings.Join(words, " "), root.CommandPath())
 	return fmt.Errorf("%s", b.String())
 }
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.95.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.94.1...v1.95.0) (2026-12-22)
+
+
+### Features
+
+* **requests:** open GitHub issues and link pull requests from the MCP server ([#536](https://github.com/bluefunda/bluefunda-ai/issues/536)) ([cafde56](https://github.com/bluefunda/bluefunda-ai/commit/cafde56784d0dc0bb486fdfeac5f3481420f162d))
+
 ## [1.94.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.94.0...v1.94.1) (2026-12-21)
 
 

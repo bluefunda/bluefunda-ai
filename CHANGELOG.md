@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.97.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.97.0...v1.97.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **sessions:** keep tool calls in saved sessions and show earlier turns when resuming ([#543](https://github.com/bluefunda/bluefunda-ai/issues/543)) ([b5afc11](https://github.com/bluefunda/bluefunda-ai/commit/b5afc113d554340c31de83aa464b98c08a1536d7))
+
 ## [1.97.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.96.0...v1.97.0) (2026-12-22)
 
 

@@ -619,15 +619,11 @@ func runAgenticSession(args []string) error {
 	if ctx := hookRunner.SessionStart(model, Version); ctx != "" {
 		history = append(history, codeMessage{Role: "system", Content: ctx})
 	}
+	var resumedHistory []codeMessage
 	if codeResume != "" || codeContinue {
 		if msgs, err := session.Load(sessPath); err == nil {
-			for _, m := range msgs {
-				history = append(history, codeMessage{
-					Role:       m.Role,
-					Content:    m.Content,
-					ToolCallID: m.ToolCallID,
-				})
-			}
+			resumedHistory = fromSessionMsgs(msgs)
+			history = append(history, resumedHistory...)
 		}
 	}
 
@@ -836,6 +832,7 @@ func runAgenticSession(args []string) error {
 		PlanMode:      codePlanMode,
 		InitialPrompt: initialPrompt,
 		RepoName:      gitRepoName(),
+		PriorTurns:    priorTurns(resumedHistory),
 		// First wins on a name clash: the user's .bai/commands override
 		// the built-in commands.
 		CustomCommands: mergeSlashCommands(loadCustomSlashCommands("."), sessionSlashCommands, promptCommands(),
@@ -1287,6 +1284,81 @@ func toSessionMsgs(msgs []codeMessage) []session.Message {
 			Content:    m.Content,
 			ToolCallID: m.ToolCallID,
 		}
+		for _, c := range m.ToolCalls {
+			out[i].ToolCalls = append(out[i].ToolCalls, session.ToolCall{
+				ID: c.ID, Type: c.Type,
+				Function: session.FuncCall{Name: c.Function.Name, Arguments: c.Function.Arguments},
+			})
+		}
+	}
+	return out
+}
+
+// fromSessionMsgs turns a saved session back into history for a resumed run. The saved
+// system messages are skipped (the run builds fresh workspace context), and the result goes
+// through repairToolPairs, so a session saved before tool calls were kept still loads.
+func fromSessionMsgs(msgs []session.Message) []codeMessage {
+	out := make([]codeMessage, 0, len(msgs))
+	for _, m := range msgs {
+		if m.Role == "system" {
+			continue
+		}
+		cm := codeMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID}
+		for _, c := range m.ToolCalls {
+			cm.ToolCalls = append(cm.ToolCalls, codeToolCall{
+				ID: c.ID, Type: c.Type,
+				Function: codeFuncCall{Name: c.Function.Name, Arguments: c.Function.Arguments},
+			})
+		}
+		out = append(out, cm)
+	}
+	return repairToolPairs(out)
+}
+
+// repairToolPairs drops tool results whose call isn't in an earlier assistant message, and
+// assistant messages left with neither text nor tool calls. Providers reject such a history
+// (Groq: "Tools should have a name!"); older bai versions saved sessions without the calls.
+func repairToolPairs(msgs []codeMessage) []codeMessage {
+	calls := map[string]bool{}
+	out := make([]codeMessage, 0, len(msgs))
+	for _, m := range msgs {
+		switch m.Role {
+		case "assistant":
+			for _, c := range m.ToolCalls {
+				calls[c.ID] = true
+			}
+			if strings.TrimSpace(m.Content) == "" && len(m.ToolCalls) == 0 {
+				continue
+			}
+		case "tool":
+			if !calls[m.ToolCallID] {
+				continue
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// priorTurns is what a resumed session shows of its conversation: the user's prompts (without
+// injected hook context) and the assistant's answers, the last maxPriorTurns of them.
+func priorTurns(history []codeMessage) []tui.PriorTurn {
+	const maxPriorTurns = 20
+	var out []tui.PriorTurn
+	for _, m := range history {
+		switch m.Role {
+		case "user":
+			if t := strings.TrimSpace(stripPromptContext(m.Content)); t != "" {
+				out = append(out, tui.PriorTurn{User: true, Content: t})
+			}
+		case "assistant":
+			if t := strings.TrimSpace(m.Content); t != "" {
+				out = append(out, tui.PriorTurn{Content: t})
+			}
+		}
+	}
+	if len(out) > maxPriorTurns {
+		out = out[len(out)-maxPriorTurns:]
 	}
 	return out
 }

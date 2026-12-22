@@ -435,26 +435,8 @@ func persistSession(sessPath string, history []codeMessage) {
 	msgs := toSessionMsgs(history)
 	session.Save(sessPath, msgs) //nolint:errcheck
 	if s := activeRemoteSync(); s != nil {
-		s.Push(withToolCalls(msgs, history))
+		s.Push(msgs)
 	}
-}
-
-// withToolCalls adds the assistant tool calls the local file leaves out, so
-// the uploaded copy can tell which tool results read secret files.
-func withToolCalls(msgs []session.Message, history []codeMessage) []session.Message {
-	out := append([]session.Message(nil), msgs...)
-	for i := range out {
-		if i >= len(history) {
-			break
-		}
-		for _, c := range history[i].ToolCalls {
-			out[i].ToolCalls = append(out[i].ToolCalls, session.ToolCall{
-				ID: c.ID, Type: c.Type,
-				Function: session.FuncCall{Name: c.Function.Name, Arguments: c.Function.Arguments},
-			})
-		}
-	}
-	return out
 }
 
 // remoteErr turns a gRPC error into a message for the user, like agent runs'.

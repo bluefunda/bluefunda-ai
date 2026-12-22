@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.97.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.96.0...v1.97.0) (2026-12-22)
+
+
+### Features
+
+* **remote:** save normal sessions to the server and teleport them anywhere ([#541](https://github.com/bluefunda/bluefunda-ai/issues/541)) ([10319d2](https://github.com/bluefunda/bluefunda-ai/commit/10319d2eab91cb4a732f5e4a9067a6f706fec3a4))
+
 ## [1.96.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.95.1...v1.96.0) (2026-12-22)
 
 

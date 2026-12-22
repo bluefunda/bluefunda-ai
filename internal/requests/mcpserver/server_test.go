@@ -292,15 +292,52 @@ func TestRequiredArguments(t *testing.T) {
 // lookups and the create route the web and mobile apps use.
 func apiServer(t *testing.T, createResp string, created *map[string]any) *requests.API {
 	t.Helper()
+	return (&fakeAPI{createResp: createResp, created: created, repos: `[]`}).start(t)
+}
+
+// fakeAPI is the BlueRequests REST API as the MCP server uses it.
+type fakeAPI struct {
+	createResp string
+	created    *map[string]any
+	repos      string // GET /projects/{id}/repos response
+	issueCode  int    // status for POST .../issues; 0 = 201
+
+	calls []string       // method + path, in order
+	issue map[string]any // last issue request body
+	pr    map[string]any // last pull-request link body
+}
+
+func (f *fakeAPI) start(t *testing.T) *requests.API {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/rest/trm/v1/requestType/all":
+		f.calls = append(f.calls, r.Method+" "+r.URL.Path)
+		switch {
+		case r.URL.Path == "/rest/trm/v1/requestType/all":
 			_, _ = io.WriteString(w, `[{"id":"6f1c0b5e-0000-4000-8000-000000000001","type":"Enhancement"}]`)
-		case "/rest/trm/v1/severity/all":
+		case r.URL.Path == "/rest/trm/v1/severity/all":
 			_, _ = io.WriteString(w, `[{"id":"6f1c0b5e-0000-4000-8000-000000000002","type":"Medium"}]`)
-		case "/rest/trm/v1/change-request/create":
-			_ = json.NewDecoder(r.Body).Decode(created)
-			_, _ = io.WriteString(w, createResp)
+		case r.URL.Path == "/rest/trm/v1/change-request/create":
+			created := map[string]any{}
+			_ = json.NewDecoder(r.Body).Decode(&created)
+			if f.created != nil {
+				*f.created = created
+			}
+			_, _ = io.WriteString(w, f.createResp)
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/projects/") && strings.HasSuffix(r.URL.Path, "/repos"):
+			_, _ = io.WriteString(w, f.repos)
+		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/issues"):
+			_ = json.NewDecoder(r.Body).Decode(&f.issue)
+			if f.issueCode != 0 {
+				w.WriteHeader(f.issueCode)
+				_, _ = io.WriteString(w, `{"error":{"code":"github_unavailable","message":"GitHub did not answer"}}`)
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"id":"l-1","crId":117,"repoFullName":"bluefunda/hireflow-bff","number":12,"url":"https://github.com/bluefunda/hireflow-bff/issues/12","title":"t","state":"open","origin":"created"}`)
+		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/pull-requests"):
+			_ = json.NewDecoder(r.Body).Decode(&f.pr)
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"id":"l-2","crId":117,"repoFullName":"bluefunda/hireflow-bff","number":3,"url":"https://github.com/bluefunda/hireflow-bff/pull/3","title":"feat","state":"open"}`)
 		default:
 			t.Errorf("unexpected %s %s", r.Method, r.URL)
 		}
@@ -308,6 +345,139 @@ func apiServer(t *testing.T, createResp string, created *map[string]any) *reques
 	t.Cleanup(srv.Close)
 	// header.{"sub":"u-1"}.sig
 	return &requests.API{BaseURL: srv.URL, Token: func() (string, error) { return "e30.eyJzdWIiOiJ1LTEifQ.sig", nil }}
+}
+
+const oneRepo = `[{"id":"r-1","fullName":"bluefunda/hireflow-bff","defaultBranch":"main"}]`
+const twoRepos = `[{"id":"r-1","fullName":"bluefunda/hireflow-bff"},{"id":"r-2","fullName":"bluefunda/bff"}]`
+
+func newCR() *fakeTRM {
+	return &fakeTRM{got: &trmpb.ChangeRequest{Id: "117", Description: "hireflow-bff: REST pass-through", ProjectId: "53", Status: "planned"}}
+}
+
+func TestCreateOpensIssueInTheOnlyRepo(t *testing.T) {
+	f := &fakeAPI{createResp: `{"id":117}`, repos: oneRepo}
+	var dials int
+	cs := connectWith(t, dialTo(newCR(), &dials), Options{Version: "test", API: f.start(t)})
+
+	var out CROut
+	res := callTool(t, cs, "create_change_request", map[string]any{
+		"description": "hireflow-bff: REST pass-through", "project_id": "53", "request_type": "Enhancement", "severity": "Medium", "title": "hireflow-bff",
+	}, &out)
+	if res.IsError {
+		t.Fatalf("create failed: %s", text(res))
+	}
+	if out.Issue == nil || out.Issue.Number != 12 || out.Issue.URL == "" || out.IssueNote != "" {
+		t.Fatalf("issue = %+v, note %q", out.Issue, out.IssueNote)
+	}
+	if f.issue["projectRepoId"] != "r-1" || f.issue["mode"] != "create" || f.issue["title"] != "hireflow-bff" {
+		t.Fatalf("issue request = %v", f.issue)
+	}
+	if body, _ := f.issue["body"].(string); !strings.Contains(body, "REST pass-through") || !strings.Contains(body, "CR 117") {
+		t.Fatalf("issue body = %q", body)
+	}
+}
+
+func TestCreateWithSeveralReposNeedsRepoBeforeCreating(t *testing.T) {
+	f := &fakeAPI{createResp: `{"id":117}`, repos: twoRepos}
+	var dials int
+	cs := connectWith(t, dialTo(newCR(), &dials), Options{Version: "test", API: f.start(t)})
+
+	res := callTool(t, cs, "create_change_request", map[string]any{"description": "x", "project_id": "53", "request_type": "Enhancement", "severity": "Medium"}, nil)
+	if !res.IsError || !strings.Contains(text(res), "bluefunda/bff") {
+		t.Fatalf("want an error listing the repos, got %s", text(res))
+	}
+	for _, c := range f.calls {
+		if strings.Contains(c, "change-request/create") {
+			t.Fatal("the CR was created even though the issue's repo was unknown")
+		}
+	}
+
+	var out CROut
+	res = callTool(t, cs, "create_change_request", map[string]any{"description": "x", "project_id": "53", "request_type": "Enhancement", "severity": "Medium", "repo": "hireflow-bff"}, &out)
+	if res.IsError || out.Issue == nil || f.issue["projectRepoId"] != "r-1" {
+		t.Fatalf("repo by short name: %s, issue request %v", text(res), f.issue)
+	}
+}
+
+func TestCreateKeepsCRWhenIssueFails(t *testing.T) {
+	f := &fakeAPI{createResp: `{"id":117}`, repos: oneRepo, issueCode: http.StatusBadGateway}
+	var dials int
+	cs := connectWith(t, dialTo(newCR(), &dials), Options{Version: "test", API: f.start(t)})
+
+	var out CROut
+	res := callTool(t, cs, "create_change_request", map[string]any{"description": "x", "project_id": "53", "request_type": "Enhancement", "severity": "Medium"}, &out)
+	if res.IsError || out.ChangeRequest.ID != "117" || out.Issue != nil {
+		t.Fatalf("res %s, out %+v", text(res), out)
+	}
+	if !strings.Contains(out.IssueNote, "create_issue") || !strings.Contains(out.IssueNote, "GitHub did not answer") {
+		t.Fatalf("note = %q", out.IssueNote)
+	}
+}
+
+func TestCreateWithoutReposOrWithNoIssue(t *testing.T) {
+	f := &fakeAPI{createResp: `{"id":117}`, repos: `[]`}
+	var dials int
+	cs := connectWith(t, dialTo(newCR(), &dials), Options{Version: "test", API: f.start(t)})
+
+	var out CROut
+	res := callTool(t, cs, "create_change_request", map[string]any{"description": "x", "project_id": "53", "request_type": "Enhancement", "severity": "Medium"}, &out)
+	if res.IsError {
+		t.Fatalf("no repos: %s", text(res))
+	}
+	if out.ChangeRequest.ID != "117" || out.Issue != nil || !strings.Contains(out.IssueNote, "no GitHub repos") {
+		t.Fatalf("no repos: %+v", out)
+	}
+
+	f.calls = nil
+	out = CROut{}
+	callTool(t, cs, "create_change_request", map[string]any{"description": "x", "project_id": "53", "request_type": "Enhancement", "severity": "Medium", "no_issue": true}, &out)
+	for _, c := range f.calls {
+		if strings.HasSuffix(c, "/repos") || strings.HasSuffix(c, "/issues") {
+			t.Fatalf("no_issue still called %s", c)
+		}
+	}
+	if out.ChangeRequest.ID != "117" || !strings.Contains(out.IssueNote, "no_issue") {
+		t.Fatalf("no_issue: %+v", out)
+	}
+}
+
+func TestCreateIssueAndLinkPullRequestForExistingCR(t *testing.T) {
+	f := &fakeAPI{repos: oneRepo}
+	var dials int
+	cs := connectWith(t, dialTo(newCR(), &dials), Options{Version: "test", API: f.start(t)})
+
+	var issue LinkOut
+	if res := callTool(t, cs, "create_issue", map[string]any{"change_request_id": "117"}, &issue); res.IsError {
+		t.Fatalf("create_issue: %s", text(res))
+	}
+	if issue.Link.Number != 12 || !strings.HasPrefix(f.issue["body"].(string), "hireflow-bff: REST pass-through") {
+		t.Fatalf("issue %+v, request %v", issue.Link, f.issue)
+	}
+
+	var pr LinkOut
+	if res := callTool(t, cs, "link_pull_request", map[string]any{"change_request_id": "117", "number": 3}, &pr); res.IsError {
+		t.Fatalf("link_pull_request: %s", text(res))
+	}
+	if pr.Link.Number != 3 || f.pr["projectRepoId"] != "r-1" || f.pr["number"] != float64(3) {
+		t.Fatalf("pr %+v, request %v", pr.Link, f.pr)
+	}
+
+	if res := callTool(t, cs, "link_pull_request", map[string]any{"change_request_id": "117"}, nil); !res.IsError {
+		t.Fatal("link_pull_request without a number succeeded")
+	}
+}
+
+func TestListProjectRepos(t *testing.T) {
+	f := &fakeAPI{repos: twoRepos}
+	var dials int
+	cs := connectWith(t, dialTo(newCR(), &dials), Options{Version: "test", API: f.start(t)})
+	var out ReposOut
+	if res := callTool(t, cs, "list_project_repos", map[string]any{"project_id": "53"}, &out); res.IsError {
+		t.Fatalf("list_project_repos: %s", text(res))
+	}
+	if len(out.Repos) != 2 || out.Repos[1].FullName != "bluefunda/bff" {
+		t.Fatalf("repos = %+v", out.Repos)
+	}
 }
 
 func TestCreateChangeRequestTool(t *testing.T) {

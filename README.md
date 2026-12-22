@@ -154,8 +154,10 @@ claude mcp add bluerequests -- bai requests mcp
 ```
 
 Tools: `list_change_requests`, `get_change_request`, `create_change_request`, `update_change_request`,
-`set_change_request_stage`, `list_comments`, `add_comment`, `update_comment`, `get_current_user`, and
-`a4h_session_status` / `_start` / `_extend`. Tools that remove data (`delete_change_request`, `delete_comment`,
+`set_change_request_stage`, `list_comments`, `add_comment`, `update_comment`, `list_project_repos`,
+`create_issue`, `link_pull_request`, `get_current_user`, and `a4h_session_status` / `_start` / `_extend`.
+`create_change_request` also opens the CR's GitHub issue in the project's bound repo (`repo` picks one when
+the project has several; `no_issue` skips it). Tools that remove data (`delete_change_request`, `delete_comment`,
 `a4h_session_terminate`) are only offered with `--allow-delete`:
 `claude mcp add bluerequests -- bai requests mcp --allow-delete`.
 

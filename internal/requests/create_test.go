@@ -214,3 +214,34 @@ func TestDecodeListAcceptsBareAndWrapped(t *testing.T) {
 		t.Error("two lists accepted")
 	}
 }
+
+func TestResolveRepo(t *testing.T) {
+	repos := []Repo{{ID: "1", FullName: "bluefunda/hireflow"}, {ID: "2", FullName: "bluefunda/hireflow-bff"}, {ID: "3", FullName: "other/hireflow"}}
+	for _, c := range []struct {
+		name, want, errHas string
+	}{
+		{name: "bluefunda/hireflow-bff", want: "2"},
+		{name: "HireFlow-BFF", want: "2"},
+		{name: "other/hireflow", want: "3"},
+		{name: "hireflow", errHas: "more than one"},
+		{name: "nope", errHas: "not bound"},
+		{name: "", errHas: "has 3 repos"},
+	} {
+		got, err := ResolveRepo(repos, c.name)
+		if c.errHas != "" {
+			if err == nil || !strings.Contains(err.Error(), c.errHas) {
+				t.Errorf("%q: err = %v, want %q", c.name, err, c.errHas)
+			}
+			continue
+		}
+		if err != nil || got.ID != c.want {
+			t.Errorf("%q: got %+v, %v", c.name, got, err)
+		}
+	}
+	if got, err := ResolveRepo(repos[:1], ""); err != nil || got.ID != "1" {
+		t.Errorf("only repo: %+v, %v", got, err)
+	}
+	if _, err := ResolveRepo(nil, "x"); !errors.Is(err, ErrNoRepos) {
+		t.Errorf("no repos: %v", err)
+	}
+}

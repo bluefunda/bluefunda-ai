@@ -158,6 +158,21 @@ func repoOfDir(dir string) (string, error) {
 	return repo, nil
 }
 
+// errNoRepoHere explains, when no repo was named and the current folder isn't a GitHub repo,
+// that a background run needs one and how to give it — and what to use when there's no repo.
+func errNoRepoHere(cause error) error {
+	why := "This folder isn't a git repo."
+	if strings.Contains(cause.Error(), "is not a GitHub repo") {
+		why = "This folder's git origin isn't on GitHub (" + cause.Error() + ")."
+	}
+	return errors.New("a background agent run needs a GitHub repo: it works on the repo on the server and opens a pull request.\n" +
+		why + " Either:\n" +
+		"  • run it inside a repo:   cd <your repo> && bai agent run \"…\"\n" +
+		"  • name the repo:          bai agent run --repo owner/name \"…\"\n" +
+		"  • or name repo folders from their parent folder: bai agent run <folder> <folder> \"…\"\n" +
+		"No repo needed? Use bai \"…\" for an answer now.")
+}
+
 // resolveRepos turns what the user named into owner/name: a local folder (a
 // repo, e.g. "trm-worker" in a parent folder) becomes its GitHub repo,
 // owner/name stays as is, and nothing means the repo of the current folder.
@@ -165,7 +180,7 @@ func resolveRepos(names []string) ([]string, error) {
 	if len(names) == 0 {
 		repo, err := repoOfDir(".")
 		if err != nil {
-			return nil, errors.New("this folder is not a GitHub repo: name the repos (--repo owner/name, or folder names in a parent folder)")
+			return nil, errNoRepoHere(err)
 		}
 		return []string{repo}, nil
 	}

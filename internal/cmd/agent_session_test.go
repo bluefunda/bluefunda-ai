@@ -45,7 +45,7 @@ func TestResolveRepos(t *testing.T) {
 	}
 	t.Chdir(parent)
 
-	if _, err := resolveRepos(nil); err == nil || !strings.Contains(err.Error(), "not a GitHub repo") {
+	if _, err := resolveRepos(nil); err == nil || !strings.Contains(err.Error(), "needs a GitHub repo") {
 		t.Errorf("parent folder without names: err = %v", err)
 	}
 	got, err := resolveRepos([]string{"trm-worker", "acme/other"})

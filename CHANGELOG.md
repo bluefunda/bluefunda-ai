@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.98.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.97.1...v1.98.0) (2026-12-22)
+
+
+### Features
+
+* **agent:** bai agent "&lt;task&gt;" starts a run, like bai agent run ([#545](https://github.com/bluefunda/bluefunda-ai/issues/545)) ([5fc36b0](https://github.com/bluefunda/bluefunda-ai/commit/5fc36b0ded9047cfff9fdbe56a55b21382399cee))
+
 ## [1.97.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.97.0...v1.97.1) (2026-12-22)
 
 

@@ -370,8 +370,8 @@ type Model struct {
 	// together when it finishes, as in Claude Code.
 	queued []string
 
-	// images are attached to the next message (Ctrl+V, /paste); the input shows a
-	// "[image N]" marker for each (image_paste.go).
+	// images are attached to the next message (Ctrl+V, Cmd+V, /paste); they show as pills in
+	// a row above the input (image_paste.go, image_chips.go).
 	images []Image
 
 	lastCtrlC time.Time // Ctrl+C on an empty input: a second press within exitConfirm quits
@@ -772,6 +772,12 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+r":
 		return m.openHistorySearch(), nil
 
+	case "backspace":
+		// At the start of the input, Backspace removes the last attached image (its pill).
+		if len(m.images) > 0 && m.cursorAtStart() {
+			return m.removeLastImage(), nil
+		}
+
 	case "ctrl+v":
 		// Paste an image from the clipboard (text paste arrives as a bracketed paste,
 		// not as this key, so it is unaffected; with no image the key falls back to
@@ -801,7 +807,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		// As in Claude Code: the first press clears the input, a second
 		// press on an empty input within exitConfirm quits.
-		if m.textarea.Value() != "" {
+		if m.textarea.Value() != "" || len(m.images) > 0 {
 			m.textarea.Reset()
 			m.images = nil
 			m.showSlash, m.showMention = false, false
@@ -1003,7 +1009,7 @@ func (m Model) handleModelPickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) submitInput() (tea.Model, tea.Cmd) {
 	input := strings.TrimSpace(m.textarea.Value())
-	if input == "" {
+	if input == "" && len(m.images) == 0 {
 		return m, nil
 	}
 
@@ -1019,10 +1025,12 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 	m.textarea.Reset()
 	m.showSlash = false
 	m.showMention = false
-	m.recordHistory(input) // dedupes consecutive repeats, caps, persists
+	if input != "" {
+		m.recordHistory(input) // dedupes consecutive repeats, caps, persists
+	}
 
 	// The user message goes to scrollback with the rest of the conversation.
-	sent := imagesIn(input, m.images)
+	sent := m.images
 	userMsg := newUserMessage(input)
 	userMsg.Images = chipsOf(sent)
 	m.messages = append(m.messages, userMsg)
@@ -1036,7 +1044,11 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 	handOffImages(sent)
 	m.images = nil
 	m.streamStop = make(chan struct{})
-	m.streamCh = m.submitFn(m.cfg.ChatID, m.cfg.Model, input, isNew)
+	prompt := input
+	if prompt == "" { // images only
+		prompt = imageOnlyPrompt
+	}
+	m.streamCh = m.submitFn(m.cfg.ChatID, m.cfg.Model, prompt, isNew)
 	return m, waitForStreamEvent(m.streamCh, m.streamStop)
 }
 
@@ -1617,7 +1629,7 @@ func helpText() string {
 		"  Ctrl+C          Interrupt turn, else clear the input; twice on an empty input quits",
 		"  Ctrl+D          Quit",
 		"  Ctrl+Y          Copy last response",
-		"  Ctrl+V / Cmd+V  Paste an image from the clipboard (Cmd+V on macOS); /paste also works",
+		"  Ctrl+V / Cmd+V  Paste an image from the clipboard (Cmd+V on macOS); /paste also works; Backspace at the start removes the last one",
 		"  Ctrl+O          Show/hide thinking and narration between tool calls",
 		"  Shift+Tab       Cycle mode: default → accept edits → plan (code sessions)",
 		"  !<command>      Run a command in your shell; the model sees its output",

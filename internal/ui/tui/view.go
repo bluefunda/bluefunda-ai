@@ -195,7 +195,7 @@ func (m *Model) renderMessageAt(idx, width int) string {
 		}
 		out := "\n" + "  " + label + "\n"
 		if len(msg.Images) > 0 {
-			out += "  " + renderImageChips(msg.Images, width-4, th.ToolDim) + "\n"
+			out += "  " + renderImageChips(msg.Images, width-4, th) + "\n"
 		}
 		return out + th.UserContent.Render(strings.Join(lines, "\n"))
 
@@ -313,10 +313,10 @@ func (m Model) renderInput() string {
 	th := m.theme
 
 	inner := m.textarea.View()
-	// Attached images as chips above the text, like a chat composer's attachment row. They
-	// follow the [image N] markers: deleting a marker removes its chip.
-	if chips := chipsOf(imagesIn(m.textarea.Value(), m.images)); len(chips) > 0 {
-		inner = renderImageChips(chips, m.width-6, th.ToolDim) + "\n" + inner
+	// Attached images as pills in a row above the text, with a divider under it, like a chat
+	// composer's attachment row. Backspace at the start of the input removes the last one.
+	if chips := chipsOf(m.images); len(chips) > 0 {
+		inner = renderInputChipRow(chips, m.width-6, th) + "\n" + inner
 	}
 	if m.showInputCount() && !m.streaming {
 		val := m.textarea.Value()

@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -153,12 +152,9 @@ func isEmptyPaste(msg tea.KeyMsg) bool {
 	return msg.Paste && strings.TrimSpace(string(msg.Runes)) == ""
 }
 
-// imageMarker is the placeholder for attached image n in the input box.
-func imageMarker(n int) string { return fmt.Sprintf("[image %d]", n) }
-
-var imageMarkerRE = regexp.MustCompile(`\[image (\d+)\]`)
-
-// addImage attaches img to the next message and puts its marker at the cursor.
+// addImage attaches img to the next message. It shows as a pill in the row above the input
+// (renderInput); nothing is typed into the text. Backspace at the start of the input
+// removes the last one (removeLastImage).
 func (m Model) addImage(img Image) Model {
 	if img.Name == "" {
 		img.Name = pastedImageName(len(m.images) + 1)
@@ -167,26 +163,24 @@ func (m Model) addImage(img Image) Model {
 		img.Width, img.Height = imageDims(img.Data)
 	}
 	m.images = append(m.images, img)
-	m.textarea.InsertString(imageMarker(len(m.images)) + " ")
-	// The chip above the input shows it; no notice needed.
 	return m.handleResize()
 }
 
-// imagesIn returns the attached images whose markers are still in text, in order: deleting
-// a marker from the input drops its image.
-func imagesIn(text string, images []Image) []Image {
-	var out []Image
-	seen := map[int]bool{}
-	for _, mm := range imageMarkerRE.FindAllStringSubmatch(text, -1) {
-		var n int
-		if _, err := fmt.Sscanf(mm[1], "%d", &n); err != nil || n < 1 || n > len(images) || seen[n] {
-			continue
-		}
-		seen[n] = true
-		out = append(out, images[n-1])
-	}
-	return out
+// cursorAtStart reports whether the input's cursor is before its first character.
+func (m Model) cursorAtStart() bool {
+	return m.textarea.Value() == "" || (m.textarea.Line() == 0 && m.textarea.LineInfo().ColumnOffset == 0)
 }
+
+// removeLastImage drops the most recently attached image.
+func (m Model) removeLastImage() Model {
+	if len(m.images) > 0 {
+		m.images = m.images[:len(m.images)-1]
+	}
+	return m.handleResize()
+}
+
+// imageOnlyPrompt is the text sent with a message that has images but no words.
+const imageOnlyPrompt = "(see the attached image)"
 
 // The images of the message being submitted go to the session through this handoff:
 // SubmitFn carries only text, so submitInput stores them right before calling it and the

@@ -103,24 +103,30 @@ func slicesContains(s []string, v string) bool {
 	return false
 }
 
-// A pasted image puts a marker in the input and goes to the session with the message; a
-// deleted marker drops its image.
+// Pasted images go to the session with the message, and the text sent is the typed text
+// alone (no markers). A message with images and no text still sends.
 func TestPastedImageGoesWithMessage(t *testing.T) {
 	m := newTestModel("")
 	m, _ = update(m, clipboardImageMsg{img: Image{MediaType: "image/png", Data: []byte("one")}})
 	m, _ = update(m, clipboardImageMsg{img: Image{MediaType: "image/png", Data: []byte("two")}})
-	if v := m.textarea.Value(); !strings.Contains(v, "[image 1]") || !strings.Contains(v, "[image 2]") {
-		t.Fatalf("input = %q", v)
-	}
-	m.textarea.SetValue("compare [image 2] with this")
+	m.textarea.SetValue("compare these")
 	_ = TakeImages()
 	m, _ = update(m, tea.KeyMsg{Type: tea.KeyEnter})
 	got := TakeImages()
-	if len(got) != 1 || string(got[0].Data) != "two" {
-		t.Fatalf("handed off %+v, want only image 2", got)
+	if len(got) != 2 || string(got[0].Data) != "one" || string(got[1].Data) != "two" {
+		t.Fatalf("handed off %+v, want both images", got)
 	}
 	if len(m.images) != 0 {
 		t.Fatalf("images not cleared after submit: %d", len(m.images))
+	}
+
+	// Images only, no text: still sent.
+	m2 := newTestModel("")
+	m2, _ = update(m2, clipboardImageMsg{img: Image{MediaType: "image/png", Data: []byte("x")}})
+	_ = TakeImages()
+	m2, _ = update(m2, tea.KeyMsg{Type: tea.KeyEnter})
+	if got := TakeImages(); len(got) != 1 || !m2.streaming {
+		t.Fatalf("image-only message not sent: images %d streaming %v", len(got), m2.streaming)
 	}
 }
 
@@ -134,16 +140,5 @@ func TestPasteWithoutImage(t *testing.T) {
 	m, _ = update(m, clipboardImageMsg{err: errNoClipboardImage})
 	if m.input.notice == "" || m.input.isError {
 		t.Fatalf("/paste without an image: notice %q isError %v", m.input.notice, m.input.isError)
-	}
-}
-
-func TestImagesIn(t *testing.T) {
-	imgs := []Image{{Data: []byte("a")}, {Data: []byte("b")}}
-	got := imagesIn("[image 2] [image 9] [image 2] [image 1]", imgs)
-	if len(got) != 2 || string(got[0].Data) != "b" || string(got[1].Data) != "a" {
-		t.Fatalf("got %+v", got)
-	}
-	if imagesIn("no markers", imgs) != nil {
-		t.Fatal("no markers: no images")
 	}
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.99.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.98.0...v1.99.0) (2026-12-23)
+
+
+### Features
+
+* **tui:** show attached images as chips, and paste images with Cmd+V on macOS ([#547](https://github.com/bluefunda/bluefunda-ai/issues/547)) ([da2d2b4](https://github.com/bluefunda/bluefunda-ai/commit/da2d2b4102e16ec92b13cf0c01747bdcdcc51624))
+
 ## [1.98.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.97.1...v1.98.0) (2026-12-22)
 
 

@@ -692,6 +692,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.updateAvailable = msg.Version
 
 	case clipboardImageMsg:
+		if msg.silent && msg.err != nil {
+			return m, nil // an empty Cmd+V with no image on the clipboard: nothing to do
+		}
 		if msg.fromKey && errors.Is(msg.err, errNoClipboardImage) {
 			// No image: Ctrl+V keeps its usual text paste.
 			var cmd tea.Cmd
@@ -756,6 +759,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 	m.input.notice = ""
+
+	// Cmd+V on macOS is the terminal's own paste of the clipboard's text: with only an image on
+	// the clipboard it arrives empty. A paste with text (even with an image also on the
+	// clipboard, like a browser's Copy Image URL) stays a text paste.
+	if isEmptyPaste(msg) {
+		return m, emptyPasteImageCmd()
+	}
 
 	switch msg.String() {
 
@@ -1012,7 +1022,10 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 	m.recordHistory(input) // dedupes consecutive repeats, caps, persists
 
 	// The user message goes to scrollback with the rest of the conversation.
-	m.messages = append(m.messages, newUserMessage(input))
+	sent := imagesIn(input, m.images)
+	userMsg := newUserMessage(input)
+	userMsg.Images = chipsOf(sent)
+	m.messages = append(m.messages, userMsg)
 	m.streaming = true
 	m.turnStart, m.turnFailed = time.Now(), false
 
@@ -1020,7 +1033,7 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 	m.isNewChat = false
 
 	// Open the stream and start pumping events via cmd chaining.
-	handOffImages(imagesIn(input, m.images))
+	handOffImages(sent)
 	m.images = nil
 	m.streamStop = make(chan struct{})
 	m.streamCh = m.submitFn(m.cfg.ChatID, m.cfg.Model, input, isNew)
@@ -1604,7 +1617,7 @@ func helpText() string {
 		"  Ctrl+C          Interrupt turn, else clear the input; twice on an empty input quits",
 		"  Ctrl+D          Quit",
 		"  Ctrl+Y          Copy last response",
-		"  Ctrl+V          Attach the image on the clipboard (or /paste)",
+		"  Ctrl+V / Cmd+V  Paste an image from the clipboard (Cmd+V on macOS); /paste also works",
 		"  Ctrl+O          Show/hide thinking and narration between tool calls",
 		"  Shift+Tab       Cycle mode: default → accept edits → plan (code sessions)",
 		"  !<command>      Run a command in your shell; the model sees its output",

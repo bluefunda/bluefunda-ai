@@ -18,6 +18,9 @@ import (
 type Image struct {
 	MediaType string
 	Data      []byte
+	// Name and size in pixels, for its chip; set by addImage.
+	Name          string
+	Width, Height int
 }
 
 // errNoClipboardImage means the clipboard holds no image (text, or nothing).
@@ -124,6 +127,7 @@ type clipboardImageMsg struct {
 	img     Image
 	err     error
 	fromKey bool // Ctrl+V: with no image, the key goes on to the textarea's text paste
+	silent  bool // an empty Cmd+V paste: with no image, nothing happens and nothing is said
 }
 
 // pasteImageCmd reads the clipboard off the UI goroutine (osascript takes a moment).
@@ -134,6 +138,21 @@ func pasteImageCmd(fromKey bool) tea.Cmd {
 	}
 }
 
+// emptyPasteImageCmd handles Cmd+V on macOS: the terminal pastes the clipboard's text, so with
+// only an image on it the paste arrives empty (or whitespace). Look for an image instead; if
+// there is none, stay silent.
+func emptyPasteImageCmd() tea.Cmd {
+	return func() tea.Msg {
+		img, err := readClipboardImage()
+		return clipboardImageMsg{img: img, err: err, silent: true}
+	}
+}
+
+// isEmptyPaste reports whether msg is a bracketed paste with no text in it.
+func isEmptyPaste(msg tea.KeyMsg) bool {
+	return msg.Paste && strings.TrimSpace(string(msg.Runes)) == ""
+}
+
 // imageMarker is the placeholder for attached image n in the input box.
 func imageMarker(n int) string { return fmt.Sprintf("[image %d]", n) }
 
@@ -141,9 +160,15 @@ var imageMarkerRE = regexp.MustCompile(`\[image (\d+)\]`)
 
 // addImage attaches img to the next message and puts its marker at the cursor.
 func (m Model) addImage(img Image) Model {
+	if img.Name == "" {
+		img.Name = pastedImageName(len(m.images) + 1)
+	}
+	if img.Width == 0 && img.Height == 0 {
+		img.Width, img.Height = imageDims(img.Data)
+	}
 	m.images = append(m.images, img)
 	m.textarea.InsertString(imageMarker(len(m.images)) + " ")
-	m.setNotice(fmt.Sprintf("Image %d attached (%d KB). It is sent with your next message.", len(m.images), (len(img.Data)+1023)/1024), false)
+	// The chip above the input shows it; no notice needed.
 	return m.handleResize()
 }
 

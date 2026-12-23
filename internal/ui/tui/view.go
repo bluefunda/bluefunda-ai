@@ -193,7 +193,11 @@ func (m *Model) renderMessageAt(idx, width int) string {
 				lines[i] = "     " + line
 			}
 		}
-		return "\n" + "  " + label + "\n" + th.UserContent.Render(strings.Join(lines, "\n"))
+		out := "\n" + "  " + label + "\n"
+		if len(msg.Images) > 0 {
+			out += "  " + renderImageChips(msg.Images, width-4, th.ToolDim) + "\n"
+		}
+		return out + th.UserContent.Render(strings.Join(lines, "\n"))
 
 	case RoleAssistant:
 		var sb strings.Builder
@@ -309,6 +313,11 @@ func (m Model) renderInput() string {
 	th := m.theme
 
 	inner := m.textarea.View()
+	// Attached images as chips above the text, like a chat composer's attachment row. They
+	// follow the [image N] markers: deleting a marker removes its chip.
+	if chips := chipsOf(imagesIn(m.textarea.Value(), m.images)); len(chips) > 0 {
+		inner = renderImageChips(chips, m.width-6, th.ToolDim) + "\n" + inner
+	}
 	if m.showInputCount() && !m.streaming {
 		val := m.textarea.Value()
 		lineCount := strings.Count(val, "\n") + 1

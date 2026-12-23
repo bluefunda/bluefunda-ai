@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.102.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.102.0...v1.102.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **tui:** stop duplicated input boxes, hover an image pill to remove it, wait for Homebrew in bai update ([#557](https://github.com/bluefunda/bluefunda-ai/issues/557)) ([fba79f9](https://github.com/bluefunda/bluefunda-ai/commit/fba79f9b360b3e58992ec6c0baa8adeb00b294fb))
+
 ## [1.102.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.101.1...v1.102.0) (2026-12-23)
 
 

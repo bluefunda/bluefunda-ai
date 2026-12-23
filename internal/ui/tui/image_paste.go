@@ -176,6 +176,16 @@ func (m Model) cursorAtStart() bool {
 	return m.textarea.Value() == "" || (m.textarea.Line() == 0 && m.textarea.LineInfo().ColumnOffset == 0)
 }
 
+// removeImage drops the i-th attached image (0-based), e.g. clicked on its pill's "×".
+func (m Model) removeImage(i int) Model {
+	if i < 0 || i >= len(m.images) {
+		return m
+	}
+	m.images = append(m.images[:i:i], m.images[i+1:]...)
+	m.pillHover = 0
+	return m.handleResize()
+}
+
 // removeLastImage drops the most recently attached image.
 func (m Model) removeLastImage() Model {
 	if len(m.images) > 0 {

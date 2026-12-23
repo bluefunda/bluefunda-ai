@@ -76,7 +76,7 @@ func (img Image) chip() ImageChip {
 // chipStyles are the pill's parts: the filled background with the name, and the dimensions
 // in a dimmer color on the same background.
 type chipStyles struct {
-	pill, dims, more lipgloss.Style
+	pill, dims, more, remove lipgloss.Style
 }
 
 func newChipStyles(th Theme) chipStyles {
@@ -85,6 +85,8 @@ func newChipStyles(th Theme) chipStyles {
 		pill: lipgloss.NewStyle().Background(bg).Foreground(th.Foreground),
 		dims: lipgloss.NewStyle().Background(bg).Foreground(th.Muted),
 		more: lipgloss.NewStyle().Foreground(th.Muted),
+		// The hover "×" on a pill, bold on the pill's background.
+		remove: lipgloss.NewStyle().Background(bg).Foreground(th.Foreground).Bold(true),
 	}
 }
 
@@ -96,18 +98,26 @@ func newChipStyles(th Theme) chipStyles {
 //
 // Without one (no colour, previews off, or an undecodable format) it is one line:
 // " ▣ image.png  1638×578 ".
-func (st chipStyles) renderPill(c ImageChip) string {
+func (st chipStyles) renderPill(c ImageChip) string { return st.renderPillHover(c, false) }
+
+// renderPillHover is renderPill with, when hovered, a "×" in the pill's last (padding) cell of
+// its first line — same width, so layout and hit-testing don't change.
+func (st chipStyles) renderPillHover(c ImageChip, hovered bool) string {
+	end := st.pill.Render(" ")
+	if hovered {
+		end = st.remove.Render("×")
+	}
 	thumb, ok := c.Thumb.rows()
 	if !ok {
 		out := st.pill.Render(" " + imageGlyph + " " + c.Name)
 		if d := c.dims(); d != "" {
 			out += st.dims.Render("  " + d)
 		}
-		return out + st.pill.Render(" ")
+		return out + end
 	}
 	textW := max(lipgloss.Width(c.Name), lipgloss.Width(c.dims()))
 	pad := func(s string) string { return s + strings.Repeat(" ", textW-lipgloss.Width(s)) }
-	line1 := st.pill.Render(" ") + thumb[0] + st.pill.Render(" "+pad(c.Name)+" ")
+	line1 := st.pill.Render(" ") + thumb[0] + st.pill.Render(" "+pad(c.Name)) + end
 	line2 := st.pill.Render(" ") + thumb[1] + st.dims.Render(" "+pad(c.dims())+" ")
 	return line1 + "\n" + line2
 }
@@ -120,39 +130,80 @@ func pillWidth(c ImageChip) int {
 	return lipgloss.Width(c.String()) + 2
 }
 
-// renderImageChips lays chips out as pills on one line within width, two spaces apart. A long
-// name is shortened with "…"; pills that don't fit become "+N more".
-func renderImageChips(chips []ImageChip, width int, th Theme) string {
-	if len(chips) == 0 || width <= 0 {
-		return ""
-	}
-	st := newChipStyles(th)
-	const maxName = 28
-	var parts []string
+// pillSlot is one pill as laid out on the row: which image it is, its chip (name possibly
+// shortened) and the columns it takes, from x to x+w-1.
+type pillSlot struct {
+	index int
+	chip  ImageChip
+	x, w  int
+}
+
+// chipLayout is how chips fit on one line within width: the pills shown, and when some don't
+// fit the "+N more" text (more > 0), or a single plain cut chip (cut != "").
+type chipLayout struct {
+	slots []pillSlot
+	more  int
+	cut   string
+}
+
+const maxChipName = 28
+
+// layoutImageChips places chips on one line within width, two spaces apart. A long name is
+// shortened with "…"; pills that don't fit become "+N more". Drawing and mouse hit-testing
+// both use it, so a click lands on the pill that is drawn there.
+func layoutImageChips(chips []ImageChip, width int) chipLayout {
+	var lay chipLayout
 	used := 0
 	for i, c := range chips {
-		if r := []rune(c.Name); len(r) > maxName {
-			c.Name = string(r[:maxName-1]) + "…"
+		if r := []rune(c.Name); len(r) > maxChipName {
+			c.Name = string(r[:maxChipName-1]) + "…"
 		}
 		need := pillWidth(c)
+		gap := 0
 		if used > 0 {
-			need += 2
+			gap = 2
 		}
 		rest := len(chips) - i
 		reserve := 0 // room for "+N more" unless this is the last chip
 		if rest > 1 {
 			reserve = 2 + lipgloss.Width(fmt.Sprintf("+%d more", rest-1))
 		}
-		if used+need+reserve > width {
+		if used+gap+need+reserve > width {
 			if used == 0 { // not even one fits: plain, cut text
-				parts = append(parts, st.pill.Render(truncateRunes(c.String(), width)))
+				lay.cut = truncateRunes(c.String(), width)
 			} else {
-				parts = append(parts, st.more.Render(fmt.Sprintf("+%d more", rest)))
+				lay.more = rest
 			}
 			break
 		}
-		parts = append(parts, st.renderPill(c))
-		used += need
+		lay.slots = append(lay.slots, pillSlot{index: i, chip: c, x: used + gap, w: need})
+		used += gap + need
+	}
+	return lay
+}
+
+// renderImageChips lays chips out as pills on one line within width (layoutImageChips).
+func renderImageChips(chips []ImageChip, width int, th Theme) string {
+	return renderImageChipsHover(chips, width, th, -1)
+}
+
+// renderImageChipsHover is renderImageChips with the pill of image hover (0-based; -1 none)
+// showing its remove "×".
+func renderImageChipsHover(chips []ImageChip, width int, th Theme, hover int) string {
+	if len(chips) == 0 || width <= 0 {
+		return ""
+	}
+	st := newChipStyles(th)
+	lay := layoutImageChips(chips, width)
+	var parts []string
+	for _, sl := range lay.slots {
+		parts = append(parts, st.renderPillHover(sl.chip, sl.index == hover))
+	}
+	switch {
+	case lay.cut != "":
+		parts = append(parts, st.pill.Render(lay.cut))
+	case lay.more > 0:
+		parts = append(parts, st.more.Render(fmt.Sprintf("+%d more", lay.more)))
 	}
 	if len(parts) == 1 {
 		return parts[0]
@@ -164,21 +215,33 @@ func renderImageChips(chips []ImageChip, width int, th Theme) string {
 	return lipgloss.JoinHorizontal(lipgloss.Top, joined...)
 }
 
-// removeHint is shown after the pills in the input, while there's room.
-const removeHint = "⌫ to remove"
+// removeHint is shown after the pills in the input, while there's room; the short one when the
+// long one doesn't fit.
+const (
+	removeHint      = "⌫ or click × to remove"
+	removeHintShort = "⌫ to remove"
+)
 
 // renderInputChipRow is the input's attachment row: the pills, the remove hint when it fits,
 // and a thin divider line between the row and the text.
 func renderInputChipRow(chips []ImageChip, width int, th Theme) string {
+	return renderInputChipRowHover(chips, width, th, -1)
+}
+
+// renderInputChipRowHover is renderInputChipRow with the hovered pill's remove "×" shown.
+func renderInputChipRowHover(chips []ImageChip, width int, th Theme, hover int) string {
 	if len(chips) == 0 || width <= 0 {
 		return ""
 	}
-	row := renderImageChips(chips, width, th)
-	if lipgloss.Width(row)+3+lipgloss.Width(removeHint) <= width {
-		lines := strings.Split(row, "\n")
-		lines[0] += strings.Repeat(" ", lipgloss.Width(row)-lipgloss.Width(lines[0])) +
-			"   " + lipgloss.NewStyle().Foreground(th.Muted).Render(removeHint)
-		row = strings.Join(lines, "\n")
+	row := renderImageChipsHover(chips, width, th, hover)
+	for _, hint := range []string{removeHint, removeHintShort} {
+		if lipgloss.Width(row)+3+lipgloss.Width(hint) <= width {
+			lines := strings.Split(row, "\n")
+			lines[0] += strings.Repeat(" ", lipgloss.Width(row)-lipgloss.Width(lines[0])) +
+				"   " + lipgloss.NewStyle().Foreground(th.Muted).Render(hint)
+			row = strings.Join(lines, "\n")
+			break
+		}
 	}
 	divider := lipgloss.NewStyle().Foreground(th.Border).Render(strings.Repeat("─", width))
 	return row + "\n" + divider

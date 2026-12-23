@@ -14,6 +14,9 @@ var updateCmd = &cobra.Command{
 
 The installation method (Homebrew, dpkg, rpm, or standalone binary) is
 detected from the current executable path.`,
+	// A failed update (e.g. Homebrew not having the release yet) is a message for the
+	// user, not misuse of the command: no usage dump after it.
+	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return update.Run(update.Config{
 			BinaryName:     app.Current().Name,

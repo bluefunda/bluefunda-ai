@@ -375,7 +375,10 @@ func runChatSession(chatID, initialPrompt, model, mcpServer string) error {
 		},
 	}
 	m := tui.New(cfg2, submitFn)
-	if err := tui.Run(m); err != nil {
+	restoreMCPStderr := routeMCPStderrToLog()
+	runErr := tui.Run(m)
+	restoreMCPStderr()
+	if err := runErr; err != nil {
 		return err
 	}
 
@@ -654,6 +657,8 @@ func runChatDemo() error {
 		ChatID: uuid.New().String(),
 		Model:  "demo",
 	}
+	restoreMCPStderr := routeMCPStderrToLog()
+	defer restoreMCPStderr()
 	return tui.Run(tui.New(cfg, submitFn))
 }
 

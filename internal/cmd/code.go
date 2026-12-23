@@ -979,7 +979,11 @@ func runAgenticSession(args []string) error {
 		},
 	}
 	m := tui.New(tuiCfg, submitFn)
+	// While the TUI owns the screen, MCP server stderr goes to a log file instead of the
+	// terminal (see mcp.SetStderr): a stray line there leaves a stale copy of the input box.
+	restoreMCPStderr := routeMCPStderrToLog()
 	err = tui.Run(m)
+	restoreMCPStderr()
 	auditLog.LogSessionEnd(turns, "end_turn")
 	hookRunner.SessionEnd(turns, "end_turn")
 
@@ -1491,7 +1495,9 @@ func agenticLoopTUI(
 				}
 				ch <- tui.StreamEvent{Kind: "chunk", Chunk: fmt.Sprintf("\n⏸ %s — proceeding without compaction this round.\n", msg)}
 			} else {
-				fmt.Fprintf(os.Stderr, "[bai] compacting context (est. ~%dk tokens → summary)…\n", estTokens/1000)
+				if codePrint { // the TUI shows the chunk below; a raw stderr line would corrupt its frame
+					fmt.Fprintf(os.Stderr, "[bai] compacting context (est. ~%dk tokens → summary)…\n", estTokens/1000)
+				}
 				ch <- tui.StreamEvent{Kind: "chunk", Chunk: fmt.Sprintf(
 					"\n⚡ Context at ~%dk tokens — compacting history...\n",
 					estTokens/1000,
@@ -1502,7 +1508,9 @@ func agenticLoopTUI(
 					persistSession(sessPath, history)
 					ch <- tui.StreamEvent{Kind: "chunk", Chunk: "✅ History compacted. Continuing...\n\n"}
 				} else {
-					fmt.Fprintf(os.Stderr, "[bai] context compaction failed, dropping oldest turns\n")
+					if codePrint {
+						fmt.Fprintf(os.Stderr, "[bai] context compaction failed, dropping oldest turns\n")
+					}
 					ch <- tui.StreamEvent{Kind: "chunk", Chunk: "\n⚠ Compaction failed — dropping oldest turns...\n"}
 					history = dropOldestTurns(history, maxContextTokens*4/5)
 					lastPromptTokens = 0

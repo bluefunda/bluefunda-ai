@@ -380,6 +380,9 @@ type Model struct {
 	// images are attached to the next message (Ctrl+V, Cmd+V, /paste); they show as pills in
 	// a row above the input (image_paste.go, image_chips.go).
 	images []Image
+	// pillHover is the image pill under the mouse (1-based; 0 none): it shows a remove "×",
+	// and a click removes that image (mouse.go).
+	pillHover int
 
 	lastCtrlC time.Time // Ctrl+C on an empty input: a second press within exitConfirm quits
 

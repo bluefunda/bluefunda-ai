@@ -14,8 +14,8 @@ github.com/aymanbagabas/go-udiff v0.3.1 h1:LV+qyBQ2pqe0u42ZsUEtPiCaUoqgA9gYRDs3v
 github.com/aymanbagabas/go-udiff v0.3.1/go.mod h1:G0fsKmG+P6ylD0r6N/KgQD/nWzgfnl8ZBcNLgcbrw8E=
 github.com/aymerick/douceur v0.2.0 h1:Mv+mAeH1Q+n9Fr+oyamOlAkUNPWPlA8PPGR0QAaYuPk=
 github.com/aymerick/douceur v0.2.0/go.mod h1:wlT5vV2O3h55X9m7iVYN0TBM0NH/MmbLnd30/FjWUq4=
-github.com/bluefunda/go-update v0.1.1 h1:sW7b5qQigHFBhwjBhVkIXSma0FtXo0iUvDuZ28OmkX0=
-github.com/bluefunda/go-update v0.1.1/go.mod h1:OXECIVc6XVlW22jDsF9g9GyPrj/Maqu5nBBwYii1d5A=
+github.com/bluefunda/go-update v0.1.2 h1:A1EnjQjayuoOFd6w/tIxYBpeqpTQhYat85Q1EXWBqzs=
+github.com/bluefunda/go-update v0.1.2/go.mod h1:OXECIVc6XVlW22jDsF9g9GyPrj/Maqu5nBBwYii1d5A=
 github.com/bluefunda/tipcatalog v1.2.1 h1:JYt4Z93GP9uf0od39KqWXdMPLlm9mkecCD9Tf0Kgp4o=
 github.com/bluefunda/tipcatalog v1.2.1/go.mod h1:UnT/Coxg0Bx0lcLCZ5F2D0qVZFKp6oFKYnJELJlVNAo=
 github.com/charmbracelet/bubbles v1.0.1 h1:qs8FBY+RDyVk8jjBpRrgD/nHByC4H/zmMKjYA2zmrSw=

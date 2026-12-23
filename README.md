@@ -158,7 +158,7 @@ bai init        # creates .bai/ for the current project
 
 Useful flags: `--model`, `--fast`, `--think`, `--auto`, `--auto-apply`, `--max-turns`, `--max-budget-usd`, `--dir`, `--add-dir` (repeatable), `--image` (repeatable), `--worktree`, `-c`/`--continue`, `--resume`, `--print`, `--no-tools`, `--remote`, `-o/--output {table,json,quiet}`.
 
-**Images.** Send screenshots and diagrams with a message: press **Ctrl+V**, or **Cmd+V** on macOS (or type `/paste`), to attach the image on the clipboard; it shows as a pill like `▣ image.png  1638×578` in a row above your text (Backspace at the start of the input removes the last one), or mention a file as `@shot.png`, or pass `--image shot.png`. On Linux, pasting needs `wl-paste` (Wayland) or `xclip` (X11). Up to 5 images per message; images over 5 MB are shrunk to fit. The model must be able to read images; on `auto` the request goes to one that can.
+**Images.** Send screenshots and diagrams with a message: press **Ctrl+V**, or **Cmd+V** on macOS (or type `/paste`), to attach the image on the clipboard; it shows as a pill like `▣ image.png  1638×578` in a row above your text (hover a pill and click its × to remove that image, or press Backspace at the start of the input to remove the last one), or mention a file as `@shot.png`, or pass `--image shot.png`. On Linux, pasting needs `wl-paste` (Wayland) or `xclip` (X11). Up to 5 images per message; images over 5 MB are shrunk to fit. The model must be able to read images; on `auto` the request goes to one that can.
 
 ### BlueRequests in Claude Code (MCP)
 

@@ -13,7 +13,16 @@ import (
 // is a full model round trip that re-sends the conversation, so fewer,
 // fuller steps are faster and cheaper) and how it handles git, pull requests
 // and CI. It is in every request's prompt, so keep it compact.
-const workingStyle = `## Working efficiently
+const workingStyle = `## Ground every answer
+
+- Plan first: name the files you will read, read them in one step, then act.
+- Read the relevant code before explaining how it works or proposing a fix.
+- Never describe UI or behaviour you have not seen in the code; if you have
+  not checked, say so.
+- A path outside the workspace, or the same tool failing twice: stop trying
+  variations and ask the user (ask_user) which folder or file to use.
+
+## Working efficiently
 
 Each tool step is a full model round trip, so use few, full steps:
 - The workspace overview below already shows the layout; do not list
@@ -33,9 +42,8 @@ Each tool step is a full model round trip, so use few, full steps:
   never drop it. Remove text only when it is wrong for the code as it is now.
 - Check each fact you write (versions, file and script names, commands, env
   vars, config keys) against the repo; batch those checks into one search.
-- Explore only what the task needs. After about 25 steps, stop reading and
-  write with what you have.
-- Do not read a file again that is already in this conversation.
+- Explore only what the task needs; do not re-read a file already in this
+  conversation. After about 25 steps, stop reading and write.
 - Do the work in this repo yourself, including README/AGENTS.md updates and
   tests: never hand it to a subagent (the task tool), which starts from
   scratch and is many times slower.
@@ -46,9 +54,8 @@ Each tool step is a full model round trip, so use few, full steps:
 
 ## Engineering tasks: git, pull requests, CI
 
-- Investigate before editing: read the relevant code and the actual failure.
-  Never diagnose from stale local artifacts (old logs, build output) when a
-  live source exists.
+- Read the actual failure; never diagnose from stale local artifacts (old
+  logs, build output) when a live source exists.
 - Given a PR (URL or number), first run
   ` + "`gh pr view <n> --json headRefName,baseRefName,state,statusCheckRollup`" + `
   and ` + "`gh pr checks <n>`" + `, then read failing logs with

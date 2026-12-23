@@ -2354,6 +2354,8 @@ func executeWithApprovalTUI(
 	if tc.Name == tools.AskUserTool {
 		return askUser(tc, ch), nil
 	}
+	// A path outside the workspace asks the user (once per folder) instead of failing.
+	tools.SetOutsideRootApprover(outsideRootApprover(tc, ch))
 
 	// --- Plan mode (hard policy — checked before hooks/permissions/--auto) ---
 	if planMode && isPlanModeBlocked(tc.Name, tc.Arguments) {

@@ -132,3 +132,28 @@ func TestWorkspaceOverviewOutsideRepo(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkingStyleGroundsAnswers(t *testing.T) {
+	for _, want := range []string{
+		"Plan first",
+		"Read the relevant code before explaining how it works",
+		"Never describe UI or behaviour you have not seen in the code",
+		"same tool failing twice",
+	} {
+		if !strings.Contains(workingStyle, want) {
+			t.Errorf("workingStyle lacks %q", want)
+		}
+	}
+	// It is in every request: keep it compact.
+	if n := len(workingStyle); n > 4800 {
+		t.Errorf("workingStyle is %d chars, keep it under 4800", n)
+	}
+}
+
+func TestIsAllowFolderAnswer(t *testing.T) {
+	for answer, want := range map[string]bool{allowFolderOption: true, "yes": true, "Y": true, "No": false, "": false, "nope": false} {
+		if got := isAllowFolderAnswer(answer); got != want {
+			t.Errorf("%q = %v, want %v", answer, got, want)
+		}
+	}
+}

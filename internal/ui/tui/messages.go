@@ -56,6 +56,9 @@ type ChatMessage struct {
 	// scrollback; View no longer draws it.
 	printed bool
 
+	// Images are the chips of the images sent with a user message.
+	Images []ImageChip
+
 	// aside is set on a /btw answer (a RoleSystem message) to the question
 	// it answers; it is drawn as an aside (btw.go).
 	aside string

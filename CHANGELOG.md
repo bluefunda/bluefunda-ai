@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.101.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.100.0...v1.101.0) (2026-12-23)
+
+
+### Features
+
+* **tui:** colour thumbnails in image pills, and the input placeholder without a caret when unfocused ([#551](https://github.com/bluefunda/bluefunda-ai/issues/551)) ([dfbbc9b](https://github.com/bluefunda/bluefunda-ai/commit/dfbbc9ba0df59161922c34312d957bfc3fd6696e))
+
 ## [1.100.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.99.0...v1.100.0) (2026-12-23)
 
 

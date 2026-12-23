@@ -882,14 +882,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.startBtw(q)
 		}
 		if m.showSlash && len(m.slashMatches) > 0 {
-			cmd := m.slashMatches[m.slashIdx]
-			if m.textarea.Value() == cmd.Name {
-				// Already typed the exact command name — skip the autocomplete
-				// step and submit directly.
-				m.showSlash = false
-				return m.submitInput()
-			}
-			return m.acceptSlashCommand()
+			// Enter runs the command on the first press: the one typed exactly,
+			// else the highlighted suggestion. A command that needs an argument
+			// is filled in with a space to type it after.
+			return m.runSlashSelection()
 		}
 		if m.streaming {
 			// Enter on an empty input with messages queued sends them now.
@@ -991,7 +987,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.showSlash && len(m.slashMatches) > 0 {
-			return m.acceptSlashCommand()
+			// Tab only completes; Enter runs.
+			return m.completeSlashCommand(), nil
 		}
 	}
 
@@ -1565,14 +1562,12 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// slashCommandNeedsArg lists commands that require an argument typed after them.
-// These are filled into the textarea but not immediately submitted so the user
-// can append the argument before pressing Enter again.
+// slashCommandNeedsArg lists commands that can't run without an argument:
+// Enter fills them in with a trailing space and waits for it. Commands that
+// also work bare (/model lists models, /mcp and /memory list entries) run on
+// the first Enter.
 var slashCommandNeedsArg = map[string]bool{
-	"/model":  true,
 	"/resume": true,
-	"/mcp":    true,
-	"/memory": true,
 	"/btw":    true,
 }
 
@@ -1622,18 +1617,58 @@ func runMemoryCommand(arg string) string {
 }
 
 func (m *Model) acceptSlashCommand() (tea.Model, tea.Cmd) {
+	return m.runSlashSelection()
+}
+
+// slashSelection is the command Enter or Tab acts on: the one whose name was
+// typed exactly, else the highlighted suggestion.
+func (m *Model) slashSelection() (SlashCommand, bool) {
 	if len(m.slashMatches) == 0 {
-		return m, nil
+		return SlashCommand{}, false
 	}
-	cmd := m.slashMatches[m.slashIdx]
+	typed := strings.TrimSpace(m.textarea.Value())
+	for _, c := range m.slashMatches {
+		if c.Name == typed {
+			return c, true
+		}
+	}
+	return m.slashMatches[min(m.slashIdx, len(m.slashMatches)-1)], true
+}
+
+// runSlashSelection fills in the selected command and runs it in one step;
+// a command that needs an argument is filled in with a trailing space and
+// waits for it.
+func (m *Model) runSlashSelection() (tea.Model, tea.Cmd) {
+	cmd, ok := m.slashSelection()
+	if !ok {
+		return *m, nil
+	}
+	m.showSlash = false
+	if slashCommandNeedsArg[cmd.Name] {
+		m.textarea.SetValue(cmd.Name + " ")
+		m.textarea.CursorEnd()
+		return *m, nil
+	}
 	m.textarea.SetValue(cmd.Name)
 	m.textarea.CursorEnd()
-	m.showSlash = false
-	// Submit immediately for commands that don't need an argument.
-	if !slashCommandNeedsArg[cmd.Name] {
-		return m.submitInput()
+	return m.submitInput()
+}
+
+// completeSlashCommand fills in the selected command without running it
+// (Tab), with a trailing space when it needs an argument.
+func (m Model) completeSlashCommand() Model {
+	cmd, ok := m.slashSelection()
+	if !ok {
+		return m
 	}
-	return m, nil
+	m.showSlash = false
+	name := cmd.Name
+	if slashCommandNeedsArg[name] {
+		name += " "
+	}
+	m.textarea.SetValue(name)
+	m.textarea.CursorEnd()
+	return m
 }
 
 func (m *Model) updateSlashMenu() {

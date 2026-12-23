@@ -412,6 +412,11 @@ type Model struct {
 	modelPickerItems []ModelInfo
 	modelPickerIdx   int
 
+	// mouseOn is set while mouse reporting is on (a menu is open, mouse.go);
+	// place is where the view sits on the screen, for mapping clicks.
+	mouseOn bool
+	place   viewPlace
+
 	// Token usage (cumulative across turns, updated on each "done" event)
 	totalPromptTokens     int32
 	totalCompletionTokens int32
@@ -538,14 +543,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, sendCmd)
 	}
 	nm = nm.syncInput()
+	nm, mouseCmd := nm.syncMouse()
 	nm, printCmd := nm.flushScrollback()
-	return nm, tea.Batch(cmd, printCmd)
+	return nm, tea.Batch(cmd, mouseCmd, printCmd)
 }
 
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 
+	if row, ok := cursorRow(msg); ok {
+		return m.placeFromCursor(row), nil
+	}
+
 	switch msg := msg.(type) {
+	case tea.MouseMsg:
+		return m.handleMouse(msg)
 
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -1643,6 +1655,12 @@ func (m *Model) runSlashSelection() (tea.Model, tea.Cmd) {
 	if !ok {
 		return *m, nil
 	}
+	return m.runSlash(cmd)
+}
+
+// runSlash fills in cmd and runs it; a command that needs an argument is
+// filled in with a trailing space and waits for it.
+func (m *Model) runSlash(cmd SlashCommand) (tea.Model, tea.Cmd) {
 	m.showSlash = false
 	if slashCommandNeedsArg[cmd.Name] {
 		m.textarea.SetValue(cmd.Name + " ")

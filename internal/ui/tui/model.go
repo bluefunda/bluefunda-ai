@@ -277,7 +277,7 @@ type UsageInfo struct {
 // StreamEvent is a discriminated union of all events that can arrive from a
 // gRPC stream. The BubbleTea cmd reads one event from the channel per tick.
 type StreamEvent struct {
-	Kind string // "chunk"|"tool_call"|"tool_start"|"tool_progress"|"tool_exec"|"progress"|"heartbeat"|"approval"|"done"|"error"|"rate_limited"|"usage_warning"|"live_usage_pct"
+	Kind string // "steered"|"chunk"|"tool_call"|"tool_start"|"tool_progress"|"tool_exec"|"progress"|"heartbeat"|"approval"|"done"|"error"|"rate_limited"|"usage_warning"|"live_usage_pct"
 	// chunk
 	Chunk string
 	// tool_call / tool_exec / approval
@@ -308,6 +308,8 @@ type StreamEvent struct {
 	UsageCompletionTokens int32
 	// live_usage_pct — live usage percentage during streaming (0-100)
 	LivePct float64
+	// steered: the ids of the queued messages the running turn took
+	SteerIDs []int
 }
 
 // SubmitFn opens a gRPC stream for the given input and pumps events into the
@@ -370,9 +372,10 @@ type Model struct {
 	turnStart    time.Time
 	turnFailed   bool // the turn ended in an error; queued messages go back to the input
 
-	// queued holds messages sent with Enter while a turn runs; they are sent
-	// together when it finishes, as in Claude Code.
-	queued []string
+	// queued holds messages sent with Enter while a turn runs. The running turn
+	// reads them at its next step (steer.go); what it doesn't take (slash and
+	// shell commands, or everything when it ends first) is sent when it finishes.
+	queued []queuedMsg
 
 	// images are attached to the next message (Ctrl+V, Cmd+V, /paste); they show as pills in
 	// a row above the input (image_paste.go, image_chips.go).
@@ -889,6 +892,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.acceptSlashCommand()
 		}
 		if m.streaming {
+			// Enter on an empty input with messages queued sends them now.
+			if strings.TrimSpace(m.textarea.Value()) == "" && len(m.images) == 0 && len(m.queued) > 0 {
+				return m.sendQueuedNow(), nil
+			}
 			return m.queueInput(), nil
 		}
 		return m.submitInput()
@@ -954,11 +961,17 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.showSlash = false
 			return m, nil
 		}
-		// Esc on an empty input takes the last queued message back to edit.
+		// Esc on an empty input takes the last queued message back to edit,
+		// unless the running turn has already taken it.
 		if m.streaming && m.textarea.Value() == "" && len(m.queued) > 0 {
 			last := len(m.queued) - 1
-			m.textarea.SetValue(m.queued[last])
+			q := m.queued[last]
+			if q.id != 0 && !unqueueSteer(q.id) {
+				return m, nil
+			}
+			m.textarea.SetValue(q.text)
 			m.textarea.CursorEnd()
+			m.images = append(m.images, q.images...)
 			m.queued = m.queued[:last]
 			return m.handleResize(), nil
 		}
@@ -1063,14 +1076,39 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 // first to quit.
 const exitConfirm = 2 * time.Second
 
-// queueInput takes what is typed while a turn runs and holds it until the
-// turn ends (Enter while streaming).
+// queuedMsg is a message typed while a turn runs. id is its place in the
+// steering queue the running turn reads (0: not for the turn, e.g. a slash
+// command); images are the ones attached when it was queued.
+type queuedMsg struct {
+	text   string
+	id     int
+	images []Image
+}
+
+// steerable reports whether a queued input can go to the running turn: slash
+// commands and "!" shell commands run on their own when the turn ends.
+func steerable(input string) bool {
+	return !strings.HasPrefix(input, "/") && !strings.HasPrefix(input, "!")
+}
+
+// queueInput takes what is typed while a turn runs (Enter while streaming)
+// and the images attached to it. The running turn reads it at its next step;
+// a slash or shell command waits for the turn to end.
 func (m Model) queueInput() Model {
 	input := strings.TrimSpace(m.textarea.Value())
-	if input == "" {
+	if input == "" && len(m.images) == 0 {
 		return m
 	}
-	m.queued = append(m.queued, input)
+	q := queuedMsg{text: input, images: m.images}
+	if steerable(input) {
+		text := input
+		if text == "" {
+			text = imageOnlyPrompt
+		}
+		q.id = queueSteer(text, m.images)
+	}
+	m.images = nil
+	m.queued = append(m.queued, q)
 	m.textarea.Reset()
 	m.showSlash, m.showMention = false, false
 	m.historyIdx = -1
@@ -1080,10 +1118,16 @@ func (m Model) queueInput() Model {
 // restoreQueue puts queued messages back into the input, ahead of anything
 // typed since, so nothing is lost when the turn is interrupted or fails.
 func (m *Model) restoreQueue() {
+	clearSteer()
 	if len(m.queued) == 0 {
 		return
 	}
-	parts := append(m.queued, m.textarea.Value())
+	parts := make([]string, 0, len(m.queued)+1)
+	for _, q := range m.queued {
+		parts = append(parts, q.text)
+		m.images = append(m.images, q.images...)
+	}
+	parts = append(parts, m.textarea.Value())
 	m.queued = nil
 	m.textarea.SetValue(strings.TrimSpace(strings.Join(parts, "\n")))
 	m.textarea.CursorEnd()
@@ -1097,14 +1141,64 @@ func (m Model) releaseQueue() (Model, tea.Cmd) {
 		m.restoreQueue()
 		return m.handleResize(), nil
 	}
+	clearSteer()
 	draft := m.textarea.Value()
-	m.textarea.SetValue(strings.Join(m.queued, "\n\n"))
+	draftImages := m.images
+	texts := make([]string, 0, len(m.queued))
+	var images []Image
+	for _, q := range m.queued {
+		if q.text != "" {
+			texts = append(texts, q.text)
+		}
+		images = append(images, q.images...)
+	}
+	m.textarea.SetValue(strings.Join(texts, "\n\n"))
+	m.images = images
 	m.queued = nil
 	next, cmd := m.submitInput()
 	nm := next.(Model)
 	nm.textarea.SetValue(draft)
 	nm.textarea.CursorEnd()
+	nm.images = draftImages
 	return nm.handleResize(), cmd
+}
+
+// sendQueuedNow asks the running turn to read the queued messages now
+// (Enter on an empty input): the model request in flight is cut short; a
+// running tool finishes first. With only slash or shell commands queued there
+// is nothing for the turn to take, and it says so.
+func (m Model) sendQueuedNow() Model {
+	if !requestSendNow() {
+		m.setNotice("Queued commands run when the turn ends.", false)
+		return m
+	}
+	m.setNotice("Sending your message now…", false)
+	return m
+}
+
+// steered records that the running turn took queued messages ids: they leave
+// the queue and appear in the conversation where the model read them.
+func (m Model) steered(ids []int) Model {
+	taken := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		taken[id] = true
+	}
+	if i := m.streamingAssistant(); i >= 0 {
+		m.messages[i].finishStreaming()
+	}
+	kept := m.queued[:0]
+	for _, q := range m.queued {
+		if q.id != 0 && taken[q.id] {
+			msg := newUserMessage(q.text)
+			msg.Images = chipsOf(q.images)
+			msg.steered = true
+			m.messages = append(m.messages, msg)
+			continue
+		}
+		kept = append(kept, q)
+	}
+	m.queued = kept
+	return m.handleResize()
 }
 
 func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
@@ -1626,7 +1720,7 @@ func helpText() string {
 		"",
 		"  Keyboard shortcuts",
 		"  ─────────────────────────────────",
-		"  Enter          Send message (queued while a turn runs; Esc edits the last one)",
+		"  Enter          Send message (while a turn runs: read at its next step; Enter on an empty input sends it now; Esc edits the last one)",
 		"  Shift+Enter    New line",
 		"  Up/Down        Navigate input history (saved per project)",
 		"  Ctrl+R          Search history; Ctrl+R again for older, Enter/Tab to accept, Esc to cancel",
@@ -1898,6 +1992,10 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 	var cmds []tea.Cmd
 
 	switch ev.Kind {
+	case "steered":
+		*m = m.steered(ev.SteerIDs)
+		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
+
 	case "chunk":
 		last := m.ensureAssistantMsg()
 		m.messages[last].appendChunk(ev.Chunk)

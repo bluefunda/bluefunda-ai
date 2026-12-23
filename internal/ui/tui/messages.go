@@ -59,6 +59,10 @@ type ChatMessage struct {
 	// Images are the chips of the images sent with a user message.
 	Images []ImageChip
 
+	// steered is set on a user message the running turn read mid-way (typed
+	// while it worked, steer.go); it is labelled "sent while working".
+	steered bool
+
 	// aside is set on a /btw answer (a RoleSystem message) to the question
 	// it answers; it is drawn as an aside (btw.go).
 	aside string

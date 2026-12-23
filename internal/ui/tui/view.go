@@ -185,6 +185,9 @@ func (m *Model) renderMessageAt(idx, width int) string {
 
 	case RoleUser:
 		label := th.UserLabel.Render("You")
+		if msg.steered {
+			label += th.ToolDim.Render(" · sent while working")
+		}
 		lines := strings.Split(msg.Content, "\n")
 		for i, line := range lines {
 			if i == 0 {
@@ -424,7 +427,11 @@ func (m Model) renderQueued() string {
 	th := m.theme
 	lines := make([]string, len(m.queued))
 	for i, q := range m.queued {
-		text := "↳ queued: " + strings.Join(strings.Fields(q), " ")
+		shown := q.text
+		if len(q.images) > 0 {
+			shown = strings.TrimSpace(fmt.Sprintf("%s [%d image(s)]", shown, len(q.images)))
+		}
+		text := "↳ queued: " + strings.Join(strings.Fields(shown), " ")
 		if i == len(m.queued)-1 {
 			text += "  (esc to edit)"
 		}
@@ -562,6 +569,9 @@ func (m Model) footerLeft(width int) string {
 	}
 	if m.streaming {
 		parts = []string{"Enter to queue a message", "Ctrl+C to interrupt turn", "Ctrl+O show/hide details", "Ctrl+D to quit"}
+		if len(m.queued) > 0 {
+			parts = []string{"Enter (empty) send now", "Esc edit", "Ctrl+C to interrupt turn", "Ctrl+O show/hide details"}
+		}
 	}
 	return "  " + th.Footer.Render(fitHints(parts, width))
 }

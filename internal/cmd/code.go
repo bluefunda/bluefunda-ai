@@ -1476,6 +1476,9 @@ func agenticLoopTUI(
 
 	// maxTurns <= 0 means no limit.
 	for iteration := 0; maxTurns <= 0 || iteration < maxTurns; iteration++ {
+		// Messages the user typed while the turn worked are read here: after the
+		// previous round's tool results, before this model request.
+		history, _ = injectSteering(history, ch)
 		// Compact context when the client-side estimate or server-reported token count
 		// exceeds the configured limit. Client-side estimate fires even on iteration 0
 		// (e.g. resumed history already large). Server count is a secondary signal.
@@ -1550,8 +1553,20 @@ func agenticLoopTUI(
 		}
 		rateLimitRetries = 0
 
-		// Pump this iteration's stream into ch, collecting tool calls.
+		// Pump this iteration's stream into ch, collecting tool calls. While it
+		// runs, "send now" (Enter on an empty input with messages queued) can
+		// cancel it.
+		tui.SetStepAbort(cancel)
 		toolCalls, text, usage, err := pumpCodeStream(stream, cancel, ch)
+		tui.SetStepAbort(nil)
+		if tui.TakeSendNow() && tui.HasSteering() {
+			// Cut short to read the user's message: keep what the model said so
+			// far and start the next request with the message (top of the loop).
+			if text != "" {
+				history = append(history, codeMessage{Role: "assistant", Content: text})
+			}
+			continue
+		}
 		if usage.PromptTokens > 0 {
 			lastPromptTokens = usage.PromptTokens
 		}
@@ -1641,6 +1656,11 @@ func agenticLoopTUI(
 		if len(toolCalls) == 0 {
 			if text != "" {
 				history = append(history, codeMessage{Role: "assistant", Content: text})
+			}
+			// The user typed while the model was finishing: answer that in the
+			// same turn instead of ending and starting another.
+			if tui.HasSteering() {
+				continue
 			}
 			if stopRes := hookRunner.Stop(); stopRes.Block {
 				msg := stopRes.SystemMessage

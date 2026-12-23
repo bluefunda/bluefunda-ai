@@ -39,13 +39,20 @@ func imageDims(data []byte) (int, int) {
 	return cfg.Width, cfg.Height
 }
 
-// String is the chip's text: glyph, name and, when known, dimensions.
+// String is the chip's plain text: glyph, name and, when known, dimensions.
 func (c ImageChip) String() string {
 	s := imageGlyph + " " + c.Name
-	if c.Width > 0 && c.Height > 0 {
-		s += fmt.Sprintf(" %d×%d", c.Width, c.Height)
+	if d := c.dims(); d != "" {
+		s += "  " + d
 	}
 	return s
+}
+
+func (c ImageChip) dims() string {
+	if c.Width > 0 && c.Height > 0 {
+		return fmt.Sprintf("%d×%d", c.Width, c.Height)
+	}
+	return ""
 }
 
 // chipsOf turns attached images into chips.
@@ -65,12 +72,40 @@ func (img Image) chip() ImageChip {
 	return ImageChip{Name: name, Width: img.Width, Height: img.Height}
 }
 
-// renderImageChips lays chips out on one line within width, separated by two spaces. A long
-// name is shortened with "…"; chips that don't fit become "+N more".
-func renderImageChips(chips []ImageChip, width int, style lipgloss.Style) string {
+// chipStyles are the pill's parts: the filled background with the name, and the dimensions
+// in a dimmer color on the same background.
+type chipStyles struct {
+	pill, dims, more lipgloss.Style
+}
+
+func newChipStyles(th Theme) chipStyles {
+	bg := th.CodePanel
+	return chipStyles{
+		pill: lipgloss.NewStyle().Background(bg).Foreground(th.Foreground),
+		dims: lipgloss.NewStyle().Background(bg).Foreground(th.Muted),
+		more: lipgloss.NewStyle().Foreground(th.Muted),
+	}
+}
+
+// renderPill draws one chip as a filled pill: " ▣ image.png  1638×578 ".
+func (st chipStyles) renderPill(c ImageChip) string {
+	out := st.pill.Render(" " + imageGlyph + " " + c.Name)
+	if d := c.dims(); d != "" {
+		out += st.dims.Render("  " + d)
+	}
+	return out + st.pill.Render(" ")
+}
+
+// pillWidth is the width renderPill takes.
+func pillWidth(c ImageChip) int { return lipgloss.Width(c.String()) + 2 }
+
+// renderImageChips lays chips out as pills on one line within width, two spaces apart. A long
+// name is shortened with "…"; pills that don't fit become "+N more".
+func renderImageChips(chips []ImageChip, width int, th Theme) string {
 	if len(chips) == 0 || width <= 0 {
 		return ""
 	}
+	st := newChipStyles(th)
 	const maxName = 28
 	var parts []string
 	used := 0
@@ -78,30 +113,44 @@ func renderImageChips(chips []ImageChip, width int, style lipgloss.Style) string
 		if r := []rune(c.Name); len(r) > maxName {
 			c.Name = string(r[:maxName-1]) + "…"
 		}
-		text := c.String()
-		need := lipgloss.Width(text)
+		need := pillWidth(c)
 		if used > 0 {
 			need += 2
 		}
 		rest := len(chips) - i
-		more := fmt.Sprintf("+%d more", rest)
-		// Leave room for "+N more" unless this is the last chip.
-		reserve := 0
+		reserve := 0 // room for "+N more" unless this is the last chip
 		if rest > 1 {
 			reserve = 2 + lipgloss.Width(fmt.Sprintf("+%d more", rest-1))
 		}
 		if used+need+reserve > width {
-			if used == 0 { // not even one fits: cut the text
-				parts = append(parts, truncateRunes(text, width))
+			if used == 0 { // not even one fits: plain, cut text
+				parts = append(parts, st.pill.Render(truncateRunes(c.String(), width)))
 			} else {
-				parts = append(parts, more)
+				parts = append(parts, st.more.Render(fmt.Sprintf("+%d more", rest)))
 			}
 			break
 		}
-		parts = append(parts, text)
+		parts = append(parts, st.renderPill(c))
 		used += need
 	}
-	return style.Render(strings.Join(parts, "  "))
+	return strings.Join(parts, "  ")
+}
+
+// removeHint is shown after the pills in the input, while there's room.
+const removeHint = "⌫ to remove"
+
+// renderInputChipRow is the input's attachment row: the pills, the remove hint when it fits,
+// and a thin divider line between the row and the text.
+func renderInputChipRow(chips []ImageChip, width int, th Theme) string {
+	if len(chips) == 0 || width <= 0 {
+		return ""
+	}
+	row := renderImageChips(chips, width, th)
+	if lipgloss.Width(row)+3+lipgloss.Width(removeHint) <= width {
+		row += "   " + lipgloss.NewStyle().Foreground(th.Muted).Render(removeHint)
+	}
+	divider := lipgloss.NewStyle().Foreground(th.Border).Render(strings.Repeat("─", width))
+	return row + "\n" + divider
 }
 
 func truncateRunes(s string, width int) string {

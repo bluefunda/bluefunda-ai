@@ -1628,10 +1628,6 @@ func runMemoryCommand(arg string) string {
 	}
 }
 
-func (m *Model) acceptSlashCommand() (tea.Model, tea.Cmd) {
-	return m.runSlashSelection()
-}
-
 // slashSelection is the command Enter or Tab acts on: the one whose name was
 // typed exactly, else the highlighted suggestion.
 func (m *Model) slashSelection() (SlashCommand, bool) {

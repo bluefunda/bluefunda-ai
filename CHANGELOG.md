@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.102.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.101.1...v1.102.0) (2026-12-23)
+
+
+### Features
+
+* **tui:** steer a running turn with queued messages, run slash commands on one Enter, pick menu items with the mouse ([#554](https://github.com/bluefunda/bluefunda-ai/issues/554)) ([760528a](https://github.com/bluefunda/bluefunda-ai/commit/760528ab557b25cd5b0e2d5d96b273b6d214a0f8))
+
 ## [1.101.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.101.0...v1.101.1) (2026-12-23)
 
 

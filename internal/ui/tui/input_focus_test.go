@@ -109,7 +109,7 @@ func TestInputPlaceholderByState(t *testing.T) {
 		t.Error("streaming: typing queues, so the input keeps the keys")
 	}
 	q := s
-	q.queued = []string{"next"}
+	q.queued = []queuedMsg{{text: "next"}}
 	if q = q.syncInput(); q.textarea.Placeholder != "" {
 		t.Errorf("queued: no placeholder, got %q", q.textarea.Placeholder)
 	}

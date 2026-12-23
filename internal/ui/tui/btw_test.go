@@ -49,7 +49,7 @@ func TestBtw_WhileStreaming(t *testing.T) {
 	m.textarea.SetValue("/btw what was the answer?")
 	m, cmd := update(m, tea.KeyMsg{Type: tea.KeyEnter})
 	if !m.streaming || submitted || len(m.queued) != 0 {
-		t.Fatalf("streaming=%v submitted=%v queued=%q; /btw must not touch the turn", m.streaming, submitted, m.queued)
+		t.Fatalf("streaming=%v submitted=%v queued=%v; /btw must not touch the turn", m.streaming, submitted, m.queued)
 	}
 	if len(m.messages) != before || m.textarea.Value() != "" {
 		t.Fatalf("messages %d→%d, input %q; want nothing added and the input cleared", before, len(m.messages), m.textarea.Value())

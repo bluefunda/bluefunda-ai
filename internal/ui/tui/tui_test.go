@@ -325,8 +325,8 @@ func typeAndEnter(m Model, text string) Model {
 
 func TestEnterWhileStreaming_Queues(t *testing.T) {
 	m := typeAndEnter(streamingModel(), "next question")
-	if len(m.queued) != 1 || m.queued[0] != "next question" || m.textarea.Value() != "" {
-		t.Fatalf("queued = %q, input = %q; want the message queued and the input cleared", m.queued, m.textarea.Value())
+	if len(m.queued) != 1 || m.queued[0].text != "next question" || m.textarea.Value() != "" {
+		t.Fatalf("queued = %v, input = %q; want the message queued and the input cleared", m.queued, m.textarea.Value())
 	}
 	if !strings.Contains(m.View(), "queued: next question") {
 		t.Error("the queued message should show above the input")
@@ -351,7 +351,7 @@ func TestQueuedMessages_SentWhenTurnEnds(t *testing.T) {
 		t.Errorf("sent %q, want both queued messages as one turn", sent)
 	}
 	if !m.streaming || len(m.queued) != 0 {
-		t.Errorf("streaming=%v queued=%q; want a new turn and an empty queue", m.streaming, m.queued)
+		t.Errorf("streaming=%v queued=%v; want a new turn and an empty queue", m.streaming, m.queued)
 	}
 	if got := m.textarea.Value(); got != "draft" {
 		t.Errorf("input = %q, want the unsent draft kept", got)
@@ -362,7 +362,7 @@ func TestQueuedMessages_BackToInputOnInterrupt(t *testing.T) {
 	m := typeAndEnter(streamingModel(), "queued one")
 	m, _ = update(m, tea.KeyMsg{Type: tea.KeyCtrlC})
 	if m.streaming || len(m.queued) != 0 || m.textarea.Value() != "queued one" {
-		t.Errorf("streaming=%v queued=%q input=%q; want the queue moved back into the input",
+		t.Errorf("streaming=%v queued=%v input=%q; want the queue moved back into the input",
 			m.streaming, m.queued, m.textarea.Value())
 	}
 }
@@ -371,7 +371,7 @@ func TestQueuedMessages_BackToInputOnError(t *testing.T) {
 	m := typeAndEnter(streamingModel(), "queued one")
 	m, _ = update(m, StreamEvent{Kind: "error", ErrMsg: "boom"})
 	if m.streaming || len(m.queued) != 0 || m.textarea.Value() != "queued one" {
-		t.Errorf("streaming=%v queued=%q input=%q; want the queue back in the input after an error",
+		t.Errorf("streaming=%v queued=%v input=%q; want the queue back in the input after an error",
 			m.streaming, m.queued, m.textarea.Value())
 	}
 }
@@ -381,7 +381,7 @@ func TestEscWhileStreaming_EditsLastQueued(t *testing.T) {
 	m = typeAndEnter(m, "two")
 	m, _ = update(m, tea.KeyMsg{Type: tea.KeyEsc})
 	if len(m.queued) != 1 || m.textarea.Value() != "two" {
-		t.Errorf("queued=%q input=%q; want the last queued message back in the input", m.queued, m.textarea.Value())
+		t.Errorf("queued=%v input=%q; want the last queued message back in the input", m.queued, m.textarea.Value())
 	}
 }
 

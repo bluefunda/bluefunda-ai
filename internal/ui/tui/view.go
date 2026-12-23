@@ -22,6 +22,31 @@ func (m Model) View() string {
 		return ""
 	}
 
+	bottom := m.viewBottom()
+
+	// Above it, only what is still live: the streaming response and any
+	// messages after it. Finished messages are already in the terminal
+	// scrollback (flushScrollback), where they can be scrolled and selected.
+	// The live part is clipped to its last lines so the input and dialog
+	// always stay on screen; it is printed in full once it finishes.
+	live := m.fitWidth(m.renderLive())
+	if live == "" {
+		return bottom
+	}
+	budget := m.height - lipgloss.Height(bottom)
+	if budget <= 0 {
+		return bottom
+	}
+	lines := strings.Split(live, "\n")
+	if len(lines) > budget {
+		lines = lines[len(lines)-budget:]
+	}
+	return strings.Join(lines, "\n") + "\n" + bottom
+}
+
+// viewBottom is the part of the view under the live response: menus and
+// pickers, dialogs, the input, the status line and the footer.
+func (m Model) viewBottom() string {
 	var b strings.Builder
 
 	// @ picker / slash menu (shown above input when active)
@@ -79,26 +104,7 @@ func (m Model) View() string {
 	b.WriteString(m.renderHeader())
 	b.WriteByte('\n')
 	b.WriteString(m.renderFooter())
-	bottom := b.String()
-
-	// Above it, only what is still live: the streaming response and any
-	// messages after it. Finished messages are already in the terminal
-	// scrollback (flushScrollback), where they can be scrolled and selected.
-	// The live part is clipped to its last lines so the input and dialog
-	// always stay on screen; it is printed in full once it finishes.
-	live := m.fitWidth(m.renderLive())
-	if live == "" {
-		return bottom
-	}
-	budget := m.height - lipgloss.Height(bottom)
-	if budget <= 0 {
-		return bottom
-	}
-	lines := strings.Split(live, "\n")
-	if len(lines) > budget {
-		lines = lines[len(lines)-budget:]
-	}
-	return strings.Join(lines, "\n") + "\n" + bottom
+	return b.String()
 }
 
 // ──────────────────────────────────────────────
@@ -185,6 +191,9 @@ func (m *Model) renderMessageAt(idx, width int) string {
 
 	case RoleUser:
 		label := th.UserLabel.Render("You")
+		if msg.steered {
+			label += th.ToolDim.Render(" · sent while working")
+		}
 		lines := strings.Split(msg.Content, "\n")
 		for i, line := range lines {
 			if i == 0 {
@@ -424,7 +433,11 @@ func (m Model) renderQueued() string {
 	th := m.theme
 	lines := make([]string, len(m.queued))
 	for i, q := range m.queued {
-		text := "↳ queued: " + strings.Join(strings.Fields(q), " ")
+		shown := q.text
+		if len(q.images) > 0 {
+			shown = strings.TrimSpace(fmt.Sprintf("%s [%d image(s)]", shown, len(q.images)))
+		}
+		text := "↳ queued: " + strings.Join(strings.Fields(shown), " ")
 		if i == len(m.queued)-1 {
 			text += "  (esc to edit)"
 		}
@@ -452,18 +465,8 @@ func (m Model) renderSlashMenu() string {
 	}
 
 	// Show at most 6 entries
-	if len(rows) > 6 {
-		start := m.slashIdx - 2
-		if start < 0 {
-			start = 0
-		}
-		end := start + 6
-		if end > len(rows) {
-			end = len(rows)
-			start = end - 6
-		}
-		rows = rows[start:end]
-	}
+	start, end := m.slashWindow()
+	rows = rows[start:end]
 
 	content := strings.Join(rows, "\n")
 	return th.SlashMenu.Width(m.width - 4).Render(content)
@@ -478,20 +481,8 @@ func (m Model) renderModelPicker() string {
 
 	header := "  " + th.ToolDim.Render("Select model  ·  ↑↓ navigate  ·  Enter select  ·  Esc cancel")
 
-	const maxVisible = 8
 	items := m.modelPickerItems
-	start := m.modelPickerIdx - maxVisible/2
-	if start < 0 {
-		start = 0
-	}
-	end := start + maxVisible
-	if end > len(items) {
-		end = len(items)
-		start = end - maxVisible
-		if start < 0 {
-			start = 0
-		}
-	}
+	start, end := m.modelPickerWindow()
 
 	var rows []string
 	for i := start; i < end; i++ {
@@ -562,6 +553,9 @@ func (m Model) footerLeft(width int) string {
 	}
 	if m.streaming {
 		parts = []string{"Enter to queue a message", "Ctrl+C to interrupt turn", "Ctrl+O show/hide details", "Ctrl+D to quit"}
+		if len(m.queued) > 0 {
+			parts = []string{"Enter (empty) send now", "Esc edit", "Ctrl+C to interrupt turn", "Ctrl+O show/hide details"}
+		}
 	}
 	return "  " + th.Footer.Render(fitHints(parts, width))
 }

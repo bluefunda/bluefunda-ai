@@ -138,7 +138,7 @@ func Start(ctx context.Context, name, command string, args []string, env map[str
 	if err != nil {
 		return nil, fmt.Errorf("mcp %s: stdout pipe: %w", name, err)
 	}
-	cmd.Stderr = os.Stderr // forward server stderr for debugging
+	cmd.Stderr = stderrWriter{} // the terminal, or a log file while the TUI is up (SetStderr)
 
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("mcp %s: start %q: %w", name, command, err)

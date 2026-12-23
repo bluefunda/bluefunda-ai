@@ -516,8 +516,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.flushScrollback()
 	}
 	if fm, ok := m.handleFocus(msg); ok {
-		return fm, nil
+		return fm.syncInput(), nil
 	}
+	m = m.keyMeansFocused(msg)
 	if done, ok := msg.(btwDoneMsg); ok {
 		return m.btwDone(done).flushScrollback()
 	}
@@ -533,6 +534,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		nm, sendCmd = nm.releaseQueue()
 		cmd = tea.Batch(cmd, sendCmd)
 	}
+	nm = nm.syncInput()
 	nm, printCmd := nm.flushScrollback()
 	return nm, tea.Batch(cmd, printCmd)
 }

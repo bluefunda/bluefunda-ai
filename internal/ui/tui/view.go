@@ -195,7 +195,9 @@ func (m *Model) renderMessageAt(idx, width int) string {
 		}
 		out := "\n" + "  " + label + "\n"
 		if len(msg.Images) > 0 {
-			out += "  " + renderImageChips(msg.Images, width-4, th) + "\n"
+			for _, line := range strings.Split(renderImageChips(msg.Images, width-4, th), "\n") {
+				out += "  " + line + "\n"
+			}
 		}
 		return out + th.UserContent.Render(strings.Join(lines, "\n"))
 

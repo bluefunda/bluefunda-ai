@@ -16,7 +16,8 @@ import (
 // a glyph, its name and its size in pixels ("▣ image.png 1638×578").
 type ImageChip struct {
 	Name          string
-	Width, Height int // 0 when the format's header couldn't be read (WebP)
+	Width, Height int    // 0 when the format's header couldn't be read (WebP)
+	Thumb         *Thumb // the image's preview; nil shows the glyph
 }
 
 const imageGlyph = "▣"
@@ -69,7 +70,7 @@ func (img Image) chip() ImageChip {
 	if name == "" {
 		name = "image"
 	}
-	return ImageChip{Name: name, Width: img.Width, Height: img.Height}
+	return ImageChip{Name: name, Width: img.Width, Height: img.Height, Thumb: img.thumb}
 }
 
 // chipStyles are the pill's parts: the filled background with the name, and the dimensions
@@ -87,17 +88,37 @@ func newChipStyles(th Theme) chipStyles {
 	}
 }
 
-// renderPill draws one chip as a filled pill: " ▣ image.png  1638×578 ".
+// renderPill draws one chip as a filled pill. With a preview it is two lines tall, the
+// thumbnail on the left and the name over the dimensions:
+//
+//	▀▀▀▀▀▀ image.png
+//	▀▀▀▀▀▀ 1638×578
+//
+// Without one (no colour, previews off, or an undecodable format) it is one line:
+// " ▣ image.png  1638×578 ".
 func (st chipStyles) renderPill(c ImageChip) string {
-	out := st.pill.Render(" " + imageGlyph + " " + c.Name)
-	if d := c.dims(); d != "" {
-		out += st.dims.Render("  " + d)
+	thumb, ok := c.Thumb.rows()
+	if !ok {
+		out := st.pill.Render(" " + imageGlyph + " " + c.Name)
+		if d := c.dims(); d != "" {
+			out += st.dims.Render("  " + d)
+		}
+		return out + st.pill.Render(" ")
 	}
-	return out + st.pill.Render(" ")
+	textW := max(lipgloss.Width(c.Name), lipgloss.Width(c.dims()))
+	pad := func(s string) string { return s + strings.Repeat(" ", textW-lipgloss.Width(s)) }
+	line1 := st.pill.Render(" ") + thumb[0] + st.pill.Render(" "+pad(c.Name)+" ")
+	line2 := st.pill.Render(" ") + thumb[1] + st.dims.Render(" "+pad(c.dims())+" ")
+	return line1 + "\n" + line2
 }
 
 // pillWidth is the width renderPill takes.
-func pillWidth(c ImageChip) int { return lipgloss.Width(c.String()) + 2 }
+func pillWidth(c ImageChip) int {
+	if _, ok := c.Thumb.rows(); ok {
+		return 1 + thumbCols + 1 + max(lipgloss.Width(c.Name), lipgloss.Width(c.dims())) + 1
+	}
+	return lipgloss.Width(c.String()) + 2
+}
 
 // renderImageChips lays chips out as pills on one line within width, two spaces apart. A long
 // name is shortened with "…"; pills that don't fit become "+N more".
@@ -133,7 +154,14 @@ func renderImageChips(chips []ImageChip, width int, th Theme) string {
 		parts = append(parts, st.renderPill(c))
 		used += need
 	}
-	return strings.Join(parts, "  ")
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	joined := []string{parts[0]}
+	for _, p := range parts[1:] {
+		joined = append(joined, "  ", p)
+	}
+	return lipgloss.JoinHorizontal(lipgloss.Top, joined...)
 }
 
 // removeHint is shown after the pills in the input, while there's room.
@@ -147,7 +175,10 @@ func renderInputChipRow(chips []ImageChip, width int, th Theme) string {
 	}
 	row := renderImageChips(chips, width, th)
 	if lipgloss.Width(row)+3+lipgloss.Width(removeHint) <= width {
-		row += "   " + lipgloss.NewStyle().Foreground(th.Muted).Render(removeHint)
+		lines := strings.Split(row, "\n")
+		lines[0] += strings.Repeat(" ", lipgloss.Width(row)-lipgloss.Width(lines[0])) +
+			"   " + lipgloss.NewStyle().Foreground(th.Muted).Render(removeHint)
+		row = strings.Join(lines, "\n")
 	}
 	divider := lipgloss.NewStyle().Foreground(th.Border).Render(strings.Repeat("─", width))
 	return row + "\n" + divider

@@ -9,6 +9,7 @@ import (
 
 	"github.com/bluefunda/bluefunda-ai/internal/config"
 	"github.com/bluefunda/bluefunda-ai/internal/ui"
+	"github.com/bluefunda/bluefunda-ai/internal/ui/tui"
 )
 
 var configCmd = &cobra.Command{
@@ -91,6 +92,21 @@ var configKeys = map[string]configKeyDef{
 			return nil
 		},
 	},
+	"tui.image_previews": {
+		get: func(c *config.Config) string {
+			if c.ImagePreviews == "" {
+				return tui.PreviewsAuto
+			}
+			return c.ImagePreviews
+		},
+		set: func(c *config.Config, v string) error {
+			if !tui.ValidImagePreviews(v) {
+				return fmt.Errorf("invalid value %q for tui.image_previews — want auto, blocks or off", v)
+			}
+			c.ImagePreviews = v
+			return nil
+		},
+	},
 	"notifications": {
 		get: func(c *config.Config) string { return c.NotificationMode() },
 		set: func(c *config.Config, v string) error {
@@ -106,7 +122,7 @@ var configKeys = map[string]configKeyDef{
 
 // validConfigKeys lists configKeys' keys for error messages, in the order
 // they're documented (map iteration order is random).
-const validConfigKeys = "model, output, endpoint, update.check, theme, notifications"
+const validConfigKeys = "model, output, endpoint, update.check, theme, tui.image_previews, notifications"
 
 func runConfigList(cmd *cobra.Command, args []string) error {
 	cfg := loadConfig()
@@ -118,6 +134,7 @@ func runConfigList(cmd *cobra.Command, args []string) error {
 		{"endpoint", cfg.BFFURL},
 		{"update.check", strconv.FormatBool(cfg.UpdateCheckEnabled())},
 		{"theme", configKeys["theme"].get(cfg)},
+		{"tui.image_previews", configKeys["tui.image_previews"].get(cfg)},
 		{"notifications", cfg.NotificationMode()},
 	}
 	defaultProfile := cfg.DefaultProfile

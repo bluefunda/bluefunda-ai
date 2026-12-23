@@ -20,6 +20,8 @@ type Image struct {
 	// Name and size in pixels, for its chip; set by addImage.
 	Name          string
 	Width, Height int
+	// thumb is its preview, decoded once by addImage (nil with previews off).
+	thumb *Thumb
 }
 
 // errNoClipboardImage means the clipboard holds no image (text, or nothing).
@@ -161,6 +163,9 @@ func (m Model) addImage(img Image) Model {
 	}
 	if img.Width == 0 && img.Height == 0 {
 		img.Width, img.Height = imageDims(img.Data)
+	}
+	if img.thumb == nil && m.imagePreviews != PreviewsOff {
+		img.thumb = makeThumb(img.Data)
 	}
 	m.images = append(m.images, img)
 	return m.handleResize()

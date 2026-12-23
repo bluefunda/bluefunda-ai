@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.101.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.101.0...v1.101.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **code:** ask before working outside the workspace, stop repeated tool failures, check the code before explaining it ([#553](https://github.com/bluefunda/bluefunda-ai/issues/553)) ([15cde85](https://github.com/bluefunda/bluefunda-ai/commit/15cde85780e60009fb7acd16cebcfa111c54981a))
+
 ## [1.101.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.100.0...v1.101.0) (2026-12-23)
 
 

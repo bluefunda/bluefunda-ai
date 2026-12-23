@@ -11,10 +11,12 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// Mouse support for the slash-command menu and the model picker: hover
-// highlights an item, a left click picks it (as Enter does), the wheel moves
-// the highlight. Mouse reporting is on only while one of them is open, so
-// everywhere else the terminal's own text selection and copy work as usual.
+// Mouse support for the slash-command menu and the model picker (hover
+// highlights an item, a left click picks it as Enter does, the wheel moves the
+// highlight) and for the image pills above the input (hover shows a remove
+// "×", a click removes that image). Mouse reporting is on only while a menu is
+// open or an image is attached, so everywhere else the terminal's own text
+// selection and copy work as usual.
 //
 // The view is drawn inline at the bottom of the terminal's text, not on a
 // full screen, so a click's row is turned into a view line from where the
@@ -49,15 +51,30 @@ func (m Model) menuOpen() bool {
 		(m.showModelPicker && len(m.modelPickerItems) > 0)
 }
 
-// syncMouse turns mouse reporting on when a menu opens and off when it closes.
+// pillsShown reports whether image pills are on screen in the input box.
+func (m Model) pillsShown() bool {
+	return len(m.images) > 0 && m.ready && !m.input.editing &&
+		(m.pendingApproval == nil || m.approvalFeedback) && (m.pendingQuestion == nil || m.questionTyping)
+}
+
+// mouseWanted reports whether anything on screen takes the mouse: a menu or image pills.
+func (m Model) mouseWanted() bool {
+	return m.menuOpen() || m.pillsShown()
+}
+
+// syncMouse turns mouse reporting on when a menu opens or an image is attached, and off once
+// neither is shown.
 func (m Model) syncMouse() (Model, tea.Cmd) {
-	open := m.menuOpen()
+	want := m.mouseWanted()
+	if m.pillHover > len(m.images) || !m.pillsShown() {
+		m.pillHover = 0
+	}
 	switch {
-	case open && !m.mouseOn:
+	case want && !m.mouseOn:
 		m.mouseOn = true
 		m.place = viewPlace{}
 		return m, tea.Batch(enableMouse, locateView)
-	case !open && m.mouseOn:
+	case !want && m.mouseOn:
 		m.mouseOn = false
 		m.place = viewPlace{}
 		return m, disableMouse
@@ -170,11 +187,42 @@ func (m Model) menuItemAt(x, y int) int {
 	return -1
 }
 
+// pillAt is the index of the image whose pill is under screen cell (x, y), or -1. The pill row
+// is the first line(s) inside the input box, laid out by layoutImageChips at the same width
+// renderInput uses, after the box's border and left padding.
+func (m Model) pillAt(x, y int) int {
+	if !m.pillsShown() {
+		return -1
+	}
+	line := m.viewLineAt(y)
+	if line < 0 {
+		return -1
+	}
+	width := m.width - 6
+	chips := chipsOf(m.images)
+	tail := lipgloss.Height(m.renderInput()) + lipgloss.Height(m.renderHeader()) + lipgloss.Height(m.renderFooter())
+	rowStart := lipgloss.Height(m.View()) - tail + 1 // below the input box's top border
+	rowH := lipgloss.Height(renderImageChips(chips, width, m.theme))
+	if line < rowStart || line >= rowStart+rowH {
+		return -1
+	}
+	col := x - inputContentLeft
+	for _, sl := range layoutImageChips(chips, width).slots {
+		if col >= sl.x && col < sl.x+sl.w {
+			return sl.index
+		}
+	}
+	return -1
+}
+
+// inputContentLeft is the input box's first content column: its border and left padding.
+const inputContentLeft = 2
+
 // handleMouse highlights on hover, picks on a left click and scrolls on the
-// wheel, in whichever menu is open.
+// wheel, in whichever menu is open; with no menu, it handles the image pills.
 func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if !m.menuOpen() {
-		return m, nil
+		return m.handlePillMouse(msg)
 	}
 	slash := m.showSlash && len(m.slashMatches) > 0 && !m.showMention
 	if msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown {
@@ -237,4 +285,15 @@ func (m Model) modelPickerWindow() (int, int) {
 		start = max(end-modelPickerVisible, 0)
 	}
 	return start, end
+}
+
+// handlePillMouse shows the remove "×" on the pill under the mouse and removes that image on a
+// left click.
+func (m Model) handlePillMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	i := m.pillAt(msg.X, msg.Y)
+	m.pillHover = i + 1
+	if i >= 0 && msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
+		return m.removeImage(i), nil
+	}
+	return m, nil
 }

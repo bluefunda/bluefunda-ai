@@ -327,7 +327,7 @@ func (m Model) renderInput() string {
 	// Attached images as pills in a row above the text, with a divider under it, like a chat
 	// composer's attachment row. Backspace at the start of the input removes the last one.
 	if chips := chipsOf(m.images); len(chips) > 0 {
-		inner = renderInputChipRow(chips, m.width-6, th) + "\n" + inner
+		inner = renderInputChipRowHover(chips, m.width-6, th, m.pillHover-1) + "\n" + inner
 	}
 	if m.showInputCount() && !m.streaming {
 		val := m.textarea.Value()

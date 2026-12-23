@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.100.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.99.0...v1.100.0) (2026-12-23)
+
+
+### Features
+
+* **tui:** image pills in a row above the input, no marker text, Backspace removes ([#549](https://github.com/bluefunda/bluefunda-ai/issues/549)) ([3173e11](https://github.com/bluefunda/bluefunda-ai/commit/3173e1152b60e2536e635bb6aced35ce30f0031b))
+
 ## [1.99.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.98.0...v1.99.0) (2026-12-23)
 
 

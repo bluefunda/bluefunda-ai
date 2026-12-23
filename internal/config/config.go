@@ -61,6 +61,11 @@ type Config struct {
 	// background; also the meaning of empty), "light" or "dark". Set by
 	// /theme; the BAI_THEME env var overrides it.
 	Theme string `yaml:"theme,omitempty"`
+	// ImagePreviews is how pasted images preview in their pills in the input and on sent
+	// messages: "auto" (also the meaning of empty; today the same as blocks), "blocks" (a
+	// tiny colour thumbnail drawn with half blocks) or "off" (a glyph only). Key
+	// tui.image_previews.
+	ImagePreviews string `yaml:"image_previews,omitempty"`
 	// Notifications says how the interactive session gets the user's
 	// attention when the terminal is not focused and a turn finishes, fails
 	// or waits for an answer: "off", "bell" (terminal bell only) or

@@ -203,6 +203,8 @@ type SessionConfig struct {
 	// Theme is the configured color theme ("auto", "light", "dark"; empty
 	// means auto). The <PREFIX>THEME env var overrides it.
 	Theme string
+	// ImagePreviews is tui.image_previews: auto (also empty), blocks or off.
+	ImagePreviews string
 	// SetThemeFn persists a /theme choice. nil = the choice lasts only for
 	// this session.
 	SetThemeFn func(mode string) error
@@ -335,6 +337,8 @@ type Model struct {
 	submitFn  SubmitFn
 	theme     Theme
 	themeMode ThemeMode // auto, light or dark (/theme)
+	// imagePreviews is how pasted images preview in their pills (SessionConfig.ImagePreviews).
+	imagePreviews string
 
 	// Messages
 	messages []ChatMessage
@@ -441,13 +445,14 @@ func New(cfg SessionConfig, submit SubmitFn) Model {
 	ta.KeyMap.InsertNewline.SetKeys("shift+enter", "ctrl+j")
 
 	m := Model{
-		cfg:        cfg,
-		isNewChat:  !cfg.IsResume,
-		submitFn:   submit,
-		theme:      th,
-		themeMode:  mode,
-		textarea:   ta,
-		historyIdx: -1,
+		cfg:           cfg,
+		isNewChat:     !cfg.IsResume,
+		submitFn:      submit,
+		theme:         th,
+		themeMode:     mode,
+		imagePreviews: cfg.ImagePreviews,
+		textarea:      ta,
+		historyIdx:    -1,
 	}
 
 	// Show the welcome system message

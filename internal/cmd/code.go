@@ -912,6 +912,7 @@ func runAgenticSession(args []string) error {
 		},
 		DisableUpdateCheck: !cfg.UpdateCheckEnabled(),
 		Theme:              cfg.Theme,
+		ImagePreviews:      cfg.ImagePreviews,
 		SetThemeFn:         config.SaveTheme,
 		Notifications:      cfg.NotificationMode(),
 		BtwFn: func(mdl, question string) (string, error) {

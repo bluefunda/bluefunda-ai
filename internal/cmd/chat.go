@@ -280,6 +280,7 @@ func runChatSession(chatID, initialPrompt, model, mcpServer string) error {
 		CustomCommands:     loadCustomSlashCommands("."),
 		DisableUpdateCheck: !cfg.UpdateCheckEnabled(),
 		Theme:              cfg.Theme,
+		ImagePreviews:      cfg.ImagePreviews,
 		SetThemeFn:         config.SaveTheme,
 		Notifications:      cfg.NotificationMode(),
 		ListSessionsFn: func() ([]tui.SessionInfo, error) {

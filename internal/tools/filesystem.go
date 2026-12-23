@@ -54,6 +54,14 @@ func Execute(name, argumentsJSON string) (string, error) {
 // ExecuteContext is Execute with a context. A task call reports its
 // subagent's activity to the context's ProgressFunc (see WithProgress).
 func ExecuteContext(ctx context.Context, name, argumentsJSON string) (string, error) {
+	out, err := executeContext(ctx, name, argumentsJSON)
+	if note := failures.observe(name, err); note != "" {
+		err = fmt.Errorf("%w\n\n%s", err, note)
+	}
+	return out, err
+}
+
+func executeContext(ctx context.Context, name, argumentsJSON string) (string, error) {
 	if strings.TrimSpace(argumentsJSON) == "" {
 		argumentsJSON = "{}" // no-argument call sent as "" by some models
 	}
@@ -71,7 +79,7 @@ func ExecuteContext(ctx context.Context, name, argumentsJSON string) (string, er
 	// here since arbitrary shell syntax can't be statically validated).
 	if argKey, ok := pathArgNames[name]; ok {
 		if raw, ok := args[argKey].(string); ok && raw != "" {
-			confined, err := confineToRoots(raw)
+			confined, err := confineToolPath(raw)
 			if err != nil {
 				return "", err
 			}
@@ -277,7 +285,7 @@ func readFiles(paths []any) (string, error) {
 			continue
 		}
 		fmt.Fprintf(&b, "=== %s ===\n", raw)
-		confined, err := confineToRoots(raw)
+		confined, err := confineToolPath(raw)
 		if err == nil {
 			var out string
 			if out, err = ReadFile(confined, 0, 0); err == nil {

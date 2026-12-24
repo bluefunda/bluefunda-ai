@@ -95,13 +95,24 @@ func executeContext(ctx context.Context, name, argumentsJSON string) (string, er
 		path, _ := args["path"].(string)
 		offset, _ := args["offset"].(float64)
 		limit, _ := args["limit"].(float64)
-		return ReadFile(path, int(offset), int(limit))
+		out, err := ReadFile(path, int(offset), int(limit))
+		if err == nil {
+			MarkRead(path)
+		}
+		return out, err
 	case "edit_file":
 		path, _ := args["path"].(string)
 		oldStr, _ := args["old_string"].(string)
 		newStr, _ := args["new_string"].(string)
 		replaceAll, _ := args["replace_all"].(bool)
-		return EditFile(path, oldStr, newStr, replaceAll)
+		if err := requireRead(path); err != nil {
+			return "", err
+		}
+		out, err := EditFile(path, oldStr, newStr, replaceAll)
+		if err == nil {
+			MarkRead(path)
+		}
+		return out, err
 	case "patch_file":
 		var patchArgs struct {
 			Path  string      `json:"path"`
@@ -116,11 +127,26 @@ func executeContext(ctx context.Context, name, argumentsJSON string) (string, er
 		if confined, ok := args["path"].(string); ok && confined != "" {
 			patchArgs.Path = confined
 		}
-		return PatchFile(patchArgs.Path, patchArgs.Edits)
+		if err := requireRead(patchArgs.Path); err != nil {
+			return "", err
+		}
+		out, err := PatchFile(patchArgs.Path, patchArgs.Edits)
+		if err == nil {
+			MarkRead(patchArgs.Path)
+		}
+		return out, err
 	case "write_file":
 		path, _ := args["path"].(string)
 		content, _ := args["content"].(string)
-		return WriteFile(path, content)
+		// Overwriting an existing file needs a read too; a new file doesn't.
+		if err := requireRead(path); err != nil {
+			return "", err
+		}
+		out, err := WriteFile(path, content)
+		if err == nil {
+			MarkRead(path)
+		}
+		return out, err
 	case "list_dir":
 		path, _ := args["path"].(string)
 		return ListDir(path)
@@ -289,6 +315,7 @@ func readFiles(paths []any) (string, error) {
 		if err == nil {
 			var out string
 			if out, err = ReadFile(confined, 0, 0); err == nil {
+				MarkRead(confined)
 				b.WriteString(out)
 				if !strings.HasSuffix(out, "\n") {
 					b.WriteString("\n")

@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -1582,6 +1583,13 @@ func agenticLoopTUI(
 			iteration--
 			continue
 		}
+		if errors.Is(err, errStreamIdle) {
+			if retryModelTurn(fmt.Sprintf("no response from the model for %s", streamIdleTimeout().Round(time.Second))) {
+				iteration--
+				continue
+			}
+			return history, fmt.Errorf("the model stopped responding (nothing for %s, twice); try again or switch model with /model", streamIdleTimeout().Round(time.Second))
+		}
 		if err != nil {
 			// Rate limit backoff on stream errors too (#83)
 			if st, ok := status.FromError(err); ok && st.Code() == codes.ResourceExhausted {
@@ -1611,15 +1619,24 @@ func agenticLoopTUI(
 						maxContextRetries, mdl, estimateTokens(history)/1000, err,
 					)
 				}
-				ch <- tui.StreamEvent{Kind: "chunk", Chunk: "\n⚠ Context too large — dropping older messages and retrying...\n"}
-				// Drop to half of the CURRENT history size, not the compaction
-				// threshold, so each retry actually reduces content even when
-				// the history is small (e.g. a single large web_fetch result).
-				dropTarget := estimateTokens(history) / 2
-				if dropTarget < 500 {
-					dropTarget = 500
+				// Summarise first, as auto-compaction does: dropping the oldest messages lost
+				// the task itself, and the model went on guessing. Dropping is the fallback
+				// when the summary can't be made.
+				ch <- tui.StreamEvent{Kind: "chunk", Chunk: "\n⚡ Context too large for the model — summarising earlier messages and retrying...\n"}
+				if compacted, compactErr := compactHistory(conn, chatID, model, history, "", 2); compactErr == nil &&
+					estimateTokens(compacted) < estimateTokens(history) {
+					history = compacted
+				} else {
+					ch <- tui.StreamEvent{Kind: "chunk", Chunk: "⚠ Summary failed — dropping older messages instead...\n"}
+					// Drop to half of the CURRENT history size, not the compaction
+					// threshold, so each retry actually reduces content even when
+					// the history is small (e.g. a single large web_fetch result).
+					dropTarget := estimateTokens(history) / 2
+					if dropTarget < 500 {
+						dropTarget = 500
+					}
+					history = dropOldestTurns(history, dropTarget)
 				}
-				history = dropOldestTurns(history, dropTarget)
 				lastPromptTokens = 0
 				persistSession(sessPath, history)
 				contextRetries++
@@ -1770,6 +1787,21 @@ type iterationUsage struct {
 	CompletionTokens int32
 }
 
+// errStreamIdle is a model stream that sent nothing for streamIdleTimeout.
+var errStreamIdle = errors.New("model stream idle")
+
+// streamIdleTimeout is how long a model stream may send nothing before it counts as stalled:
+// BAI_STREAM_IDLE_TIMEOUT (a Go duration, e.g. "3m"), else 2 minutes — long enough for a
+// slow first token or a big tool call, short of hanging forever.
+func streamIdleTimeout() time.Duration {
+	if v := os.Getenv("BAI_STREAM_IDLE_TIMEOUT"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+	}
+	return 2 * time.Minute
+}
+
 // pumpCodeStream reads a gRPC stream for one agentic iteration, forwarding
 // content/tool events to ch. It returns the tool calls and the assistant text
 // it forwarded, so the caller can keep both in history.
@@ -1781,6 +1813,14 @@ func pumpCodeStream(
 	ch chan<- tui.StreamEvent,
 ) ([]ui.ToolCallEvent, string, iterationUsage, error) {
 	defer cancelFn()
+	// Watchdog: a stream that sends nothing for streamIdleTimeout has stalled (router,
+	// provider or network); without this the turn showed "writing" forever.
+	var idle atomic.Bool
+	watchdog := time.AfterFunc(streamIdleTimeout(), func() {
+		idle.Store(true)
+		cancelFn()
+	})
+	defer watchdog.Stop()
 	tf := &tui.ExportedThinkFilter{}
 	var toolCalls []ui.ToolCallEvent
 	var text strings.Builder
@@ -1798,8 +1838,12 @@ func pumpCodeStream(
 				}
 				return toolCalls, text.String(), iterationUsage{}, nil
 			}
+			if idle.Load() {
+				return toolCalls, text.String(), iterationUsage{}, errStreamIdle
+			}
 			return toolCalls, text.String(), iterationUsage{}, fmt.Errorf("stream recv: %w", err)
 		}
+		watchdog.Reset(streamIdleTimeout())
 
 		switch ev.GetType() {
 		case "content", "stream_chunk":
@@ -1924,14 +1968,21 @@ const defaultCompactionThreshold = 100_000
 // arguments and divides by 4 (standard chars-per-token approximation).
 func estimateTokens(history []codeMessage) int {
 	chars := 0
-	for _, m := range history {
+	for _, m := range withoutOldImages(history) {
 		chars += len(m.Content)
 		for _, tc := range m.ToolCalls {
 			chars += len(tc.Function.Arguments)
 		}
+		// An image costs tokens too (about this many once a provider resizes it), and a
+		// pasted screenshot left out of the estimate is what pushed a session over the
+		// model's window unnoticed.
+		chars += len(m.Images) * imageTokenEstimate * 4
 	}
 	return chars / 4
 }
+
+// imageTokenEstimate is roughly what one image costs a provider after its own resizing.
+const imageTokenEstimate = 1600
 
 // modelPrice holds approximate per-million-token pricing for one model.
 type modelPrice struct {
@@ -2008,8 +2059,11 @@ func compactHistory(
 	tail int,
 ) ([]codeMessage, error) {
 	summaryPrompt := "Summarise the conversation so far in a single assistant message. " +
-		"Include: the overall goal, key decisions, every file created or modified (with paths), " +
-		"tool results that matter, and any open questions. Be concise but complete enough that " +
+		"Include: the user's original request and their latest request, both quoted verbatim; " +
+		"every instruction or preference the user gave (how to work, what not to do); " +
+		"the overall goal, key decisions, every file read, created or modified (with paths) and why; " +
+		"what was verified (tests, builds) and what was not; what failed and the cause if known; " +
+		"tool results that matter; and the open next step. Be concise but complete enough that " +
 		"the session can continue without the original messages."
 	if focus = strings.TrimSpace(focus); focus != "" {
 		summaryPrompt += "\n\nThe user asked the summary to focus on: " + focus
@@ -2019,7 +2073,7 @@ func compactHistory(
 	// We keep the most recent messages (most context-relevant) and system messages.
 	safeHistory := history
 	if estimateTokens(history) > compactionSafeTokens {
-		safeHistory = dropOldestTurns(history, compactionSafeTokens)
+		safeHistory = keepTaskWhileTrimming(history, compactionSafeTokens)
 	}
 
 	summaryHistory := append(append([]codeMessage(nil), safeHistory...),

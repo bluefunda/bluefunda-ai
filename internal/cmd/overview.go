@@ -19,6 +19,12 @@ const workingStyle = `## Ground every answer
 - Read the relevant code before explaining how it works or proposing a fix.
 - Never describe UI or behaviour you have not seen in the code; if you have
   not checked, say so.
+- Use only fields, functions and files you have seen in this session; find
+  where data is produced before using it. Prefer small exact edits.
+- Before saying it works, run the project's checks and report what passed;
+  for UI you cannot see, say "not checked in the browser".
+- "Still not working": trace the data to find the cause and state it before
+  changing code; never just move code.
 - A path outside the workspace, or the same tool failing twice: stop trying
   variations and ask the user (ask_user) which folder or file to use.
 

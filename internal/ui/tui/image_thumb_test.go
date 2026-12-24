@@ -172,9 +172,15 @@ func TestPillWithThumb(t *testing.T) {
 
 func TestAddImagePreviewsConfig(t *testing.T) {
 	data := pngBytes(t, quadImage())
-	on := New(SessionConfig{ChatID: "chat-12345678"}, nil).addImage(Image{MediaType: "image/png", Data: data})
+	// The default is a clean one-line pill, as Claude Code shows an image; the tiny
+	// half-block thumbnail is opt-in.
+	auto := New(SessionConfig{ChatID: "chat-12345678"}, nil).addImage(Image{MediaType: "image/png", Data: data})
+	if auto.images[0].thumb != nil {
+		t.Error("auto: a one-line pill, no thumbnail")
+	}
+	on := New(SessionConfig{ChatID: "chat-12345678", ImagePreviews: PreviewsBlocks}, nil).addImage(Image{MediaType: "image/png", Data: data})
 	if on.images[0].thumb == nil {
-		t.Error("auto/blocks: the thumb is decoded when the image is attached")
+		t.Error("blocks: the thumb is decoded when the image is attached")
 	}
 	off := New(SessionConfig{ChatID: "chat-12345678", ImagePreviews: PreviewsOff}, nil).addImage(Image{MediaType: "image/png", Data: data})
 	if off.images[0].thumb != nil {

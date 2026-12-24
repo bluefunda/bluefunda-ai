@@ -542,10 +542,15 @@ func runAgenticSession(args []string) error {
 
 	// --- Session persistence (#82) ---
 	// --continue/-c resumes the most recent session for this working directory.
+	// It skips runs that never got an answer (a prompt that hit a rate limit, a run closed
+	// straight away), which used to hide the conversation before them.
 	sessionID := codeResume
+	var resumedInfo session.Info
 	if sessionID == "" && codeContinue {
-		if infos, err := session.List(workDir); err == nil && len(infos) > 0 {
-			sessionID = infos[0].ID
+		if infos, err := session.List(workDir); err == nil {
+			if latest, ok := session.Latest(infos); ok {
+				sessionID, resumedInfo = latest.ID, latest
+			}
 		}
 	}
 	if sessionID == "" {
@@ -833,6 +838,7 @@ func runAgenticSession(args []string) error {
 		InitialPrompt: initialPrompt,
 		RepoName:      gitRepoName(),
 		PriorTurns:    priorTurns(resumedHistory),
+		ResumeNote:    resumeNote(sessionID, resumedHistory, resumedInfo),
 		// First wins on a name clash: the user's .bai/commands override
 		// the built-in commands.
 		CustomCommands: mergeSlashCommands(loadCustomSlashCommands("."), sessionSlashCommands, promptCommands(),
@@ -1343,6 +1349,50 @@ func repairToolPairs(msgs []codeMessage) []codeMessage {
 		out = append(out, m)
 	}
 	return out
+}
+
+// resumeNote is the line a resumed session opens with, as teleport's "Continuing in …":
+// which session, how much of it there is, and when it was last used. Empty for a new session.
+func resumeNote(sessionID string, history []codeMessage, info session.Info) string {
+	if len(history) == 0 {
+		return ""
+	}
+	turns := 0
+	for _, m := range history {
+		if m.Role == "user" && strings.TrimSpace(stripPromptContext(m.Content)) != "" {
+			turns++
+		}
+	}
+	id := sessionID
+	if len(id) > 8 {
+		id = id[:8]
+	}
+	note := fmt.Sprintf("Resumed session %s · %d earlier %s", id, turns, pluralWord(turns, "prompt"))
+	if !info.UpdatedAt.IsZero() {
+		note += " · last used " + info.UpdatedAt.Format("2006-01-02 15:04")
+	}
+	if shown := len(priorTurns(history)); shown < countTextTurns(history) {
+		note += fmt.Sprintf(" · showing the last %d messages", shown)
+	}
+	return note
+}
+
+// countTextTurns counts the prompts and answers priorTurns would show, before its cap.
+func countTextTurns(history []codeMessage) int {
+	n := 0
+	for _, m := range history {
+		switch m.Role {
+		case "user":
+			if strings.TrimSpace(stripPromptContext(m.Content)) != "" {
+				n++
+			}
+		case "assistant":
+			if strings.TrimSpace(m.Content) != "" {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // priorTurns is what a resumed session shows of its conversation: the user's prompts (without

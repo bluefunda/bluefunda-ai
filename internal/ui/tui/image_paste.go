@@ -164,7 +164,9 @@ func (m Model) addImage(img Image) Model {
 	if img.Width == 0 && img.Height == 0 {
 		img.Width, img.Height = imageDims(img.Data)
 	}
-	if img.thumb == nil && m.imagePreviews != PreviewsOff {
+	// Only the opt-in "blocks" previews draw the tiny thumbnail; by default (and "off") the
+	// pill is one clean line.
+	if img.thumb == nil && m.imagePreviews == PreviewsBlocks {
 		img.thumb = makeThumb(img.Data)
 	}
 	m.images = append(m.images, img)

@@ -27,8 +27,11 @@ const (
 
 // Image preview modes (config tui.image_previews).
 const (
-	PreviewsAuto   = "auto"   // the best the terminal can show; today the half-block thumbnail
-	PreviewsBlocks = "blocks" // always the half-block thumbnail
+	// PreviewsAuto is the default: a crisp one-line pill (glyph, name, size), as Claude Code
+	// shows an attached image. The half-block thumbnail is only a few pixels across and
+	// looked blurry, so it is opt-in (PreviewsBlocks).
+	PreviewsAuto   = "auto"
+	PreviewsBlocks = "blocks" // the half-block colour thumbnail
 	PreviewsOff    = "off"    // the glyph only
 )
 

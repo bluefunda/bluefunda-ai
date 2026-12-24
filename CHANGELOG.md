@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.102.2](https://github.com/bluefunda/bluefunda-ai/compare/v1.102.1...v1.102.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **tui:** resume the real session with its history, wrap long input, steady menus, clean image pills ([#559](https://github.com/bluefunda/bluefunda-ai/issues/559)) ([fb2ac6c](https://github.com/bluefunda/bluefunda-ai/commit/fb2ac6ce492ed361c0be7441cc36f5d03bac2a4d))
+
 ## [1.102.1](https://github.com/bluefunda/bluefunda-ai/compare/v1.102.0...v1.102.1) (2026-12-23)
 
 

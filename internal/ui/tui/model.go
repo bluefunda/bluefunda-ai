@@ -11,6 +11,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/google/uuid"
 
 	"github.com/bluefunda/bluefunda-ai/internal/app"
@@ -145,6 +146,7 @@ type SessionConfig struct {
 	ResumeTitle    string                        // set when auto-resuming a past session
 	IsResume       bool                          // true = resuming; isNewChat starts false
 	PriorTurns     []PriorTurn                   // a resumed session's earlier prompts and answers, shown on open
+	ResumeNote     string                        // a resumed session's opening line ("Resumed session … · N earlier prompts")
 	ListSessionsFn func() ([]SessionInfo, error) // nil = listing not available
 	AccountFn      func() (*AccountInfo, error)  // nil = account info not available
 	UsageFn        func() (*UsageInfo, error)    // nil = usage not available
@@ -325,7 +327,7 @@ const (
 	headerHeight   = 2
 	footerHeight   = 1
 	inputMinLines  = 1
-	inputMaxLines  = 5  // max textarea rows before internal scroll
+	inputMaxLines  = 10 // max textarea rows before internal scroll
 	countThreshold = 80 // show char/line count when input exceeds this many runes
 )
 
@@ -400,6 +402,7 @@ type Model struct {
 	showSlash    bool
 	slashMatches []SlashCommand
 	slashIdx     int
+	slashTop     int // first visible slash-menu row (keepMenusInView)
 
 	// @ picker (mentions.go)
 	showMention    bool
@@ -414,6 +417,7 @@ type Model struct {
 	showModelPicker  bool
 	modelPickerItems []ModelInfo
 	modelPickerIdx   int
+	modelPickerTop   int // first visible model row (keepMenusInView)
 
 	// mouseOn is set while mouse reporting is on (a menu is open, mouse.go);
 	// place is where the view sits on the screen, for mapping clicks.
@@ -483,6 +487,9 @@ func New(cfg SessionConfig, submit SubmitFn) Model {
 		welcome += fmt.Sprintf("  ·  code  ·  dir: %s", cfg.WorkDir)
 	}
 	m.messages = append(m.messages, newSystemMessage(welcome))
+	if cfg.ResumeNote != "" {
+		m.messages = append(m.messages, newSystemMessage(cfg.ResumeNote))
+	}
 	for _, t := range cfg.PriorTurns {
 		if t.User {
 			m.messages = append(m.messages, newUserMessage(t.Content))
@@ -521,6 +528,9 @@ func tickCmd() tea.Cmd {
 
 // Update implements tea.Model. After each update, messages that finished are
 // written to the terminal scrollback (see flushScrollback).
+// The input box is kept as tall as its wrapped text (up to inputMaxLines) whatever changed
+// it (typing, paste, history, the editor), so a long line wraps onto more rows instead of
+// scrolling out of view.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(scrollbackDoneMsg); ok {
 		m.printing = false
@@ -546,6 +556,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, sendCmd)
 	}
 	nm = nm.syncInput()
+	if nm.ready && nm.effectiveInputRows() != nm.textarea.Height() {
+		nm = nm.handleResize()
+	}
+	nm = nm.keepMenusInView()
 	nm, mouseCmd := nm.syncMouse()
 	nm, printCmd := nm.flushScrollback()
 	return nm, tea.Batch(cmd, mouseCmd, printCmd)
@@ -1736,12 +1750,10 @@ func (m Model) effectiveInputRows() int {
 	}
 	total := 0
 	for _, line := range strings.Split(m.textarea.Value(), "\n") {
-		runeLen := len([]rune(line))
-		if runeLen == 0 {
-			total++
-		} else {
-			total += (runeLen + w - 1) / w // ceiling division
-		}
+		// The box wraps at word boundaries, so count rows the same way (a character count
+		// under-counts and the last row scrolled out of sight). One column is kept for the
+		// cursor at the end of a full row.
+		total += strings.Count(ansi.Wrap(line, max(w-1, 1), " "), "\n") + 1
 	}
 	if total < inputMinLines {
 		return inputMinLines

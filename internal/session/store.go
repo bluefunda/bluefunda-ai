@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/bluefunda/bluefunda-ai/internal/app"
@@ -47,6 +48,35 @@ type Info struct {
 	UpdatedAt time.Time
 	Turns     int
 	LastMsg   string
+	// Answers counts the assistant replies with text: a session that never got one (a
+	// prompt that hit a rate limit, a run closed straight away) has nothing to continue.
+	Answers int
+}
+
+// countAnswers is how many assistant messages in msgs have text.
+func countAnswers(msgs []Message) int {
+	n := 0
+	for _, m := range msgs {
+		if m.Role == "assistant" && strings.TrimSpace(m.Content) != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// Latest is the session `--continue` resumes from infos (newest first): the newest one with
+// an answer, so an empty or failed run doesn't hide the conversation before it; the newest
+// of all when none has one. ok is false when infos is empty.
+func Latest(infos []Info) (Info, bool) {
+	for _, info := range infos {
+		if info.Answers > 0 {
+			return info, true
+		}
+	}
+	if len(infos) == 0 {
+		return Info{}, false
+	}
+	return infos[0], true
 }
 
 // Dir returns the per-cwd session directory, creating it if needed.
@@ -165,7 +195,7 @@ func ListAll() ([]Info, error) {
 			path := filepath.Join(base, e.Name(), f.Name())
 			fi, _ := f.Info()
 			msgs, _ := Load(path)
-			info := Info{ID: id, Path: path, Turns: len(msgs)}
+			info := Info{ID: id, Path: path, Turns: len(msgs), Answers: countAnswers(msgs)}
 			if fi != nil {
 				info.UpdatedAt = fi.ModTime()
 			}
@@ -209,10 +239,11 @@ func List(cwd string) ([]Info, error) {
 		fi, _ := e.Info()
 		msgs, _ := Load(path)
 		info := Info{
-			ID:    id,
-			Path:  path,
-			CWD:   cwd,
-			Turns: len(msgs),
+			ID:      id,
+			Path:    path,
+			CWD:     cwd,
+			Turns:   len(msgs),
+			Answers: countAnswers(msgs),
 		}
 		if fi != nil {
 			info.UpdatedAt = fi.ModTime()

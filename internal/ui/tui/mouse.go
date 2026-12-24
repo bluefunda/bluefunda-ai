@@ -259,32 +259,44 @@ func clampIdx(i, n int) int {
 	return max(0, min(i, n-1))
 }
 
-// slashWindow is the range of slash commands shown (at most slashMenuMax,
-// keeping the highlighted one in view).
-func (m Model) slashWindow() (int, int) {
-	n := len(m.slashMatches)
-	if n <= slashMenuMax {
-		return 0, n
+// The menus scroll as Claude Code's do: the visible rows move only when the highlight would
+// leave them (keyboard or wheel), never to centre it. Centring made a hover scroll the list —
+// the rows moved under a still pointer, which hovered the next row, and so on.
+
+// scrollTop is the first visible row for a list of n rows shown size at a time, moved from top
+// only as far as needed to keep idx in view.
+func scrollTop(idx, top, n, size int) int {
+	if n <= size {
+		return 0
 	}
-	start := max(m.slashIdx-2, 0)
-	end := start + slashMenuMax
-	if end > n {
-		end = n
-		start = end - slashMenuMax
+	if idx < top {
+		top = idx
 	}
-	return start, end
+	if idx >= top+size {
+		top = idx - size + 1
+	}
+	return max(0, min(top, n-size))
 }
 
-// modelPickerWindow is the range of models shown, the highlighted one centred.
+// slashWindow is the range of slash commands shown (at most slashMenuMax).
+func (m Model) slashWindow() (int, int) {
+	n := len(m.slashMatches)
+	start := scrollTop(m.slashIdx, m.slashTop, n, slashMenuMax)
+	return start, min(start+slashMenuMax, n)
+}
+
+// modelPickerWindow is the range of models shown (at most modelPickerVisible).
 func (m Model) modelPickerWindow() (int, int) {
 	n := len(m.modelPickerItems)
-	start := max(m.modelPickerIdx-modelPickerVisible/2, 0)
-	end := start + modelPickerVisible
-	if end > n {
-		end = n
-		start = max(end-modelPickerVisible, 0)
-	}
-	return start, end
+	start := scrollTop(m.modelPickerIdx, m.modelPickerTop, n, modelPickerVisible)
+	return start, min(start+modelPickerVisible, n)
+}
+
+// keepMenusInView stores where each menu's visible rows start, after the highlight moved.
+func (m Model) keepMenusInView() Model {
+	m.slashTop, _ = m.slashWindow()
+	m.modelPickerTop, _ = m.modelPickerWindow()
+	return m
 }
 
 // handlePillMouse shows the remove "×" on the pill under the mouse and removes that image on a

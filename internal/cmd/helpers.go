@@ -72,7 +72,7 @@ func buildContextHistory(cwd string) []codeMessage {
 }
 
 // findContextFile walks upward from dir until a git root, returning the contents
-// of the first .bai/context.md or AGENTS.md it finds, or "" if none exist.
+// of the first .bai/context.md, AGENTS.md or CLAUDE.md it finds, or "" if none exist.
 func findContextFile(dir string) string {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -83,6 +83,10 @@ func findContextFile(dir string) string {
 			return string(b)
 		}
 		if b, err := os.ReadFile(filepath.Join(abs, "AGENTS.md")); err == nil && len(b) > 0 {
+			return string(b)
+		}
+		// Repositories set up for Claude Code keep the same instructions in CLAUDE.md.
+		if b, err := os.ReadFile(filepath.Join(abs, "CLAUDE.md")); err == nil && len(b) > 0 {
 			return string(b)
 		}
 		if _, err := os.Stat(filepath.Join(abs, ".git")); err == nil {

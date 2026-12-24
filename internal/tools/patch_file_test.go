@@ -175,6 +175,10 @@ func TestPatchFileViaExecute(t *testing.T) {
 	}
 	_ = f.Close()
 
+	// Edits need a read first (read_tracking.go).
+	if _, err := Execute("read_file", `{"path":"`+f.Name()+`"}`); err != nil {
+		t.Fatalf("read_file: %v", err)
+	}
 	argsJSON := `{"path":"` + f.Name() + `","edits":[{"old_string":"hello","new_string":"world"}]}`
 	msg, err := Execute("patch_file", argsJSON)
 	if err != nil {

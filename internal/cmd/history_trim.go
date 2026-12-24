@@ -122,3 +122,36 @@ func capToolResults(msgs []codeMessage, limit int) []codeMessage {
 	}
 	return out
 }
+
+// keepTaskWhileTrimming is dropOldestTurns for the summary's input: it also keeps the
+// session's first user message — the task — which plain trimming dropped first, so a long
+// session's summary still knew what it was for.
+func keepTaskWhileTrimming(history []codeMessage, targetTokens int) []codeMessage {
+	first := -1
+	for i, m := range history {
+		if m.Role == "user" {
+			first = i
+			break
+		}
+	}
+	trimmed := dropOldestTurns(history, targetTokens)
+	if first < 0 {
+		return trimmed
+	}
+	for _, m := range trimmed {
+		if m.Role == "user" && m.Content == history[first].Content {
+			return trimmed // still there
+		}
+	}
+	task := history[first]
+	task.Images = nil
+	task.Content = "[The session's first request, kept for the summary]\n" + task.Content
+	// After the system messages, before the rest.
+	out := make([]codeMessage, 0, len(trimmed)+1)
+	i := 0
+	for ; i < len(trimmed) && trimmed[i].Role == "system"; i++ {
+		out = append(out, trimmed[i])
+	}
+	out = append(out, codeMessage{Role: "system", Content: task.Content})
+	return append(out, trimmed[i:]...)
+}

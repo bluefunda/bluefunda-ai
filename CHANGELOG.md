@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.102.3](https://github.com/bluefunda/bluefunda-ai/compare/v1.102.2...v1.102.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **agent:** summarise instead of dropping context, read before edit, stream watchdog, grounding rules ([#560](https://github.com/bluefunda/bluefunda-ai/issues/560)) ([fdee7ea](https://github.com/bluefunda/bluefunda-ai/commit/fdee7eabddcaa752cc08cea416905e745347f920))
+
 ## [1.102.2](https://github.com/bluefunda/bluefunda-ai/compare/v1.102.1...v1.102.2) (2026-12-24)
 
 

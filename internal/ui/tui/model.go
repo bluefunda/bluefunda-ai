@@ -279,7 +279,7 @@ type UsageInfo struct {
 // StreamEvent is a discriminated union of all events that can arrive from a
 // gRPC stream. The BubbleTea cmd reads one event from the channel per tick.
 type StreamEvent struct {
-	Kind string // "steered"|"chunk"|"tool_call"|"tool_start"|"tool_progress"|"tool_exec"|"progress"|"heartbeat"|"approval"|"done"|"error"|"rate_limited"|"usage_warning"|"live_usage_pct"|"model_switch"
+	Kind string // "steered"|"chunk"|"tool_call"|"tool_start"|"tool_progress"|"tool_exec"|"progress"|"heartbeat"|"approval"|"done"|"error"|"rate_limited"|"usage_warning"|"live_usage_pct"|"model_switch"|"tool_writing"
 	// chunk
 	Chunk string
 	// tool_call / tool_exec / approval
@@ -375,6 +375,10 @@ type Model struct {
 	liveUsagePct float64 // live usage % updated every ~25 tokens during streaming (0 = inactive)
 	turnStart    time.Time
 	turnFailed   bool // the turn ended in an error; queued messages go back to the input
+
+	// toolWriting is the status of a tool call the model is still writing
+	// ("writing · edit_file app.js (2.1 KB)"); "" when none is.
+	toolWriting string
 
 	// queued holds messages sent with Enter while a turn runs. The running turn
 	// reads them at its next step (steer.go); what it doesn't take (slash and
@@ -634,6 +638,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case StreamDoneMsg:
 		m.streaming = false
+		m.toolWriting = ""
 		for i := len(m.messages) - 1; i >= 0; i-- {
 			if m.messages[i].Role == RoleAssistant && m.messages[i].Streaming {
 				m.messages[i].finishStreaming()
@@ -837,6 +842,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			close(m.streamStop)
 			m.streamStop = nil
 			m.streaming = false
+			m.toolWriting = ""
 			m.messages = append(m.messages, newSystemMessage("Interrupted."))
 			go func(ch <-chan StreamEvent) {
 				for range ch {
@@ -2068,6 +2074,7 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
 
 	case "tool_call":
+		m.toolWriting = ""
 		last := m.ensureAssistantMsg()
 		m.messages[last].addToolEvent(ToolEvent{
 			Kind: ToolCall,
@@ -2115,6 +2122,11 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
 
 	case "heartbeat":
+		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
+
+	case "tool_writing":
+		// Progress of a tool call the model is still writing, for the status line.
+		m.toolWriting = ev.Summary
 		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
 
 	case "model_switch":
@@ -2168,12 +2180,14 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 
 	case "error":
 		m.streaming = false
+		m.toolWriting = ""
 		m.turnFailed = true
 		m.messages = append(m.messages, newSystemMessage("Error: "+ui.ProviderError(ev.ErrMsg)))
 		m.textarea.Focus()
 
 	case "done":
 		m.streaming = false
+		m.toolWriting = ""
 		m.liveUsagePct = 0
 		// Search backwards: a usage_warning system message may have been appended
 		// after the assistant message, so the last entry might not be the assistant.

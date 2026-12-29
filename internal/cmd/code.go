@@ -1884,6 +1884,7 @@ func pumpCodeStream(
 	})
 	defer watchdog.Stop()
 	tf := &tui.ExportedThinkFilter{}
+	progress := newToolCallProgress()
 	var toolCalls []ui.ToolCallEvent
 	var text strings.Builder
 	chunk := func(s string) {
@@ -1975,6 +1976,17 @@ func pumpCodeStream(
 					ToolName: tc.Name,
 					ToolArgs: tc.Arguments,
 				}
+			}
+
+		case "tool_call_delta":
+			// A tool call the model is still writing: show its tool, target and
+			// size in the status line. The complete call follows as "tool_call".
+			data := ev.GetData()
+			if data == "" {
+				data = ev.GetContent()
+			}
+			if status, ok := progress.add(data); ok {
+				ch <- tui.StreamEvent{Kind: "tool_writing", Summary: status}
 			}
 
 		case "stream_progress":

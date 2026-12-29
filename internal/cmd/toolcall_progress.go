@@ -146,10 +146,10 @@ func scanJSONString(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		switch {
-		case c == '"':
+		switch c {
+		case '"':
 			return b.String()
-		case c == '\\':
+		case '\\':
 			if i+1 >= len(s) {
 				return b.String()
 			}

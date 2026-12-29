@@ -1552,6 +1552,9 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 		m.messages = append(m.messages, newSystemMessage(
 			fmt.Sprintf("Chat ID: %s  ·  Messages: %d", m.cfg.ChatID, len(m.messages))))
 
+	case input == "/remember" || strings.HasPrefix(input, "/remember "):
+		m.messages = append(m.messages, newSystemMessage(runRememberCommand(strings.TrimSpace(strings.TrimPrefix(input, "/remember")), time.Now())))
+
 	case input == "/memory" || strings.HasPrefix(input, "/memory "):
 		m.messages = append(m.messages, newSystemMessage(runMemoryCommand(strings.TrimSpace(strings.TrimPrefix(input, "/memory")))))
 
@@ -1604,12 +1607,14 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 // also work bare (/model lists models, /mcp and /memory list entries) run on
 // the first Enter.
 var slashCommandNeedsArg = map[string]bool{
-	"/resume": true,
-	"/btw":    true,
+	"/resume":   true,
+	"/btw":      true,
+	"/remember": true,
 }
 
-// runMemoryCommand handles the /memory slash command: bare lists active
-// entries, a key shows one, and "delete <key>" removes one. All memory I/O is
+// runMemoryCommand handles the /memory slash command: bare shows the notes
+// files (/remember) and lists active entries, a key shows one, and
+// "delete <key>" removes one. All memory I/O is
 // local-filesystem-only (no network), so this runs synchronously like /tools
 // and /context rather than needing the async cfg.XxxFn + tea.Cmd pattern
 // /mcp, /account, and /usage use for backend calls.
@@ -1618,12 +1623,13 @@ func runMemoryCommand(arg string) string {
 
 	switch {
 	case arg == "":
+		notes := notesListing(".")
 		entries, err := mgr.List()
 		if err != nil {
-			return "Error listing memory: " + err.Error()
+			return notes + "Error listing memory: " + err.Error()
 		}
 		if len(entries) == 0 {
-			return "No memory entries — see docs for memory_write, or `" + app.Current().Name + " memory list`"
+			return notes + "No memory entries — see docs for memory_write, or `" + app.Current().Name + " memory list`"
 		}
 		noun := "entries"
 		if len(entries) == 1 {
@@ -1634,7 +1640,7 @@ func runMemoryCommand(arg string) string {
 		for _, e := range entries {
 			lines = append(lines, fmt.Sprintf("  %s [%s] — %s", e.Key, e.Scope, e.Preview()))
 		}
-		return strings.Join(lines, "\n")
+		return notes + strings.Join(lines, "\n")
 
 	case strings.HasPrefix(arg, "delete "):
 		key := strings.TrimSpace(strings.TrimPrefix(arg, "delete "))
@@ -1651,6 +1657,44 @@ func runMemoryCommand(arg string) string {
 		}
 		return fmt.Sprintf("%s [%s]\n\n%s", entry.Key, entry.Scope, entry.Content)
 	}
+}
+
+// runRememberCommand handles /remember <text> (saved to ~/.bai/memory.md)
+// and /remember --project <text> (saved to .bai/memory.md at the repo root).
+func runRememberCommand(arg string, now time.Time) string {
+	path, where := memory.UserNotesPath(), "your notes"
+	if rest, ok := strings.CutPrefix(arg, "--project"); ok && (rest == "" || rest[0] == ' ') {
+		arg = strings.TrimSpace(rest)
+		path, where = memory.ProjectNotesPath("."), "this project's notes"
+	}
+	if arg == "" {
+		return "Usage: /remember <text>  ·  /remember --project <text>"
+	}
+	if err := memory.AppendNote(path, arg, now); err != nil {
+		return "Could not remember that: " + err.Error()
+	}
+	return fmt.Sprintf("Remembered in %s (%s). New sessions load it; /memory shows the notes.", where, path)
+}
+
+// notesListing is the /memory section for the two notes files: each path and
+// its contents, followed by a blank line.
+func notesListing(cwd string) string {
+	var b strings.Builder
+	for _, f := range []struct{ label, path string }{
+		{"Your notes", memory.UserNotesPath()},
+		{"Project notes", memory.ProjectNotesPath(cwd)},
+	} {
+		if f.path == "" {
+			continue
+		}
+		fmt.Fprintf(&b, "%s (%s):\n", f.label, f.path)
+		if n := memory.ReadNotes(f.path, 0); n != "" {
+			b.WriteString(n + "\n\n")
+		} else {
+			b.WriteString("  (none yet: /remember <text>)\n\n")
+		}
+	}
+	return b.String()
 }
 
 // slashSelection is the command Enter or Tab acts on: the one whose name was
@@ -1825,7 +1869,8 @@ func helpText() string {
 		"  /auto            Toggle auto-apply for code tools",
 		"  /plan            Toggle plan mode (read-only tools until exited)",
 		"  /mcp [name]      List or activate MCP servers; /mcp on|off <name> for included ones",
-		"  /memory [key]    List, show, or `delete <key>` a memory entry",
+		"  /remember [--project] <text>  Save a note that every new session loads",
+		"  /memory [key]    Show remembered notes and memory entries; show or `delete <key>` an entry",
 		"  /account         Show account info",
 		"  /usage           Show token usage",
 		"  /theme [mode]    Show or switch the color theme: light, dark or auto",

@@ -46,6 +46,14 @@ bai teleport <id>                     # continue a saved session anywhere
 
 Inside a session, type `/` for slash commands — `/model` to switch models, `/clear` to reset, `/help` for the rest. `Enter` sends, `Ctrl+C` interrupts the current turn (or quits when idle), `Ctrl+D` quits.
 
+Notes to keep across sessions:
+
+- `/remember <text>` adds a dated bullet to `~/.bai/memory.md` (all projects).
+- `/remember --project <text>` adds it to `.bai/memory.md` at the repo root.
+- `/memory` shows both files' paths and contents, plus the agent's memory entries.
+
+Both files are loaded at the start of every session (the newest 4 KB of each), next to `AGENTS.md` / `.bai/context.md`.
+
 ### Long tasks in the background: `/agent`
 
 For work that takes long or should go on without you — raising test coverage,

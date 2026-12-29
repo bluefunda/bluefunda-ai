@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.103.0](https://github.com/bluefunda/bluefunda-ai/compare/v1.102.3...v1.103.0) (2026-12-29)
+
+
+### Features
+
+* **agent:** escalate on repeated failure, show tool-call progress, remember notes ([#564](https://github.com/bluefunda/bluefunda-ai/issues/564)) ([d8c02af](https://github.com/bluefunda/bluefunda-ai/commit/d8c02affb011dce33d9bfe1641532bd4c0420cea))
+
 ## [1.102.3](https://github.com/bluefunda/bluefunda-ai/compare/v1.102.2...v1.102.3) (2026-12-24)
 
 

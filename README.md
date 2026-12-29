@@ -37,6 +37,7 @@ bai                                   # open an interactive session
 bai "why is the build failing?"       # start with a prompt
 bai --fast "rename this variable"     # quick, low-latency model
 bai --think "design a retry strategy" # extended reasoning for hard problems
+bai -m opus "untangle this race"      # Opus: strongest, slowest model
 bai --auto "add godoc to all exports" # auto-approve tool calls
 bai --worktree "try a risky refactor" # run in an isolated git worktree
 bai -c                                # resume your most recent session
@@ -45,6 +46,14 @@ bai teleport <id>                     # continue a saved session anywhere
 ```
 
 Inside a session, type `/` for slash commands — `/model` to switch models, `/clear` to reset, `/help` for the rest. `Enter` sends, `Ctrl+C` interrupts the current turn (or quits when idle), `Ctrl+D` quits.
+
+Notes to keep across sessions:
+
+- `/remember <text>` adds a dated bullet to `~/.bai/memory.md` (all projects).
+- `/remember --project <text>` adds it to `.bai/memory.md` at the repo root.
+- `/memory` shows both files' paths and contents, plus the agent's memory entries.
+
+Both files are loaded at the start of every session (the newest 4 KB of each), next to `AGENTS.md` / `.bai/context.md`. A note saved with `/remember` also reaches the running session from its next request on.
 
 ### Long tasks in the background: `/agent`
 
@@ -264,7 +273,19 @@ domain: your-tenant.bluefunda.com   # tenant domain
 defaults:
   model: auto                       # default model
   output: table                     # default output format
+escalation:
+  model: opus                       # stronger model to switch to when attempts keep failing (the default)
+  enabled: true                     # false turns the automatic switch off
 ```
+
+**Stronger model after repeated failures.** In an interactive session, when
+you say the result still doesn't work twice in a row ("still not working",
+"same error", ...) or a turn ends because tool calls kept failing, `bai`
+switches the session to the `escalation.model` once and says so. It never
+does this when you picked the model with `--model` or `/model`. Set it per
+project under `escalation:` in `.bai/settings.yaml`, with
+`bai config set escalation.enabled false`, or with
+`BAI_ESCALATION_MODEL=off`.
 
 | Environment variable | Description |
 |----------------------|-------------|

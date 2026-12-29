@@ -405,6 +405,9 @@ func (m Model) renderActivity() string {
 			}
 		}
 	}
+	if (current == "" || current == "writing") && m.toolWriting != "" {
+		current = m.toolWriting
+	}
 	if current != "" {
 		parts = append(parts, current)
 	}

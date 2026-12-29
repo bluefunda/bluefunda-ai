@@ -169,6 +169,10 @@ type SessionConfig struct {
 	// returns its output; the session passes it to the model with the next
 	// message. nil = no shell mode (chat sessions).
 	ShellFn func(command string) (string, error)
+	// RememberFn gives a note just saved with /remember to the running
+	// session, so the model has it from the next request on. nil = new
+	// sessions only.
+	RememberFn func(note string)
 	// NoticesFn returns messages from outside the conversation, e.g.
 	// background agent runs that finished; polled every noticePoll off the
 	// UI goroutine. nil = none.
@@ -279,7 +283,7 @@ type UsageInfo struct {
 // StreamEvent is a discriminated union of all events that can arrive from a
 // gRPC stream. The BubbleTea cmd reads one event from the channel per tick.
 type StreamEvent struct {
-	Kind string // "steered"|"chunk"|"tool_call"|"tool_start"|"tool_progress"|"tool_exec"|"progress"|"heartbeat"|"approval"|"done"|"error"|"rate_limited"|"usage_warning"|"live_usage_pct"
+	Kind string // "steered"|"chunk"|"tool_call"|"tool_start"|"tool_progress"|"tool_exec"|"progress"|"heartbeat"|"approval"|"done"|"error"|"rate_limited"|"usage_warning"|"live_usage_pct"|"model_switch"|"tool_writing"
 	// chunk
 	Chunk string
 	// tool_call / tool_exec / approval
@@ -312,6 +316,8 @@ type StreamEvent struct {
 	LivePct float64
 	// steered: the ids of the queued messages the running turn took
 	SteerIDs []int
+	// model_switch: the model the session now uses (Summary is the notice)
+	Model string
 }
 
 // SubmitFn opens a gRPC stream for the given input and pumps events into the
@@ -373,6 +379,10 @@ type Model struct {
 	liveUsagePct float64 // live usage % updated every ~25 tokens during streaming (0 = inactive)
 	turnStart    time.Time
 	turnFailed   bool // the turn ended in an error; queued messages go back to the input
+
+	// toolWriting is the status of a tool call the model is still writing
+	// ("writing · edit_file app.js (2.1 KB)"); "" when none is.
+	toolWriting string
 
 	// queued holds messages sent with Enter while a turn runs. The running turn
 	// reads them at its next step (steer.go); what it doesn't take (slash and
@@ -632,6 +642,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case StreamDoneMsg:
 		m.streaming = false
+		m.toolWriting = ""
 		for i := len(m.messages) - 1; i >= 0; i-- {
 			if m.messages[i].Role == RoleAssistant && m.messages[i].Streaming {
 				m.messages[i].finishStreaming()
@@ -835,6 +846,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			close(m.streamStop)
 			m.streamStop = nil
 			m.streaming = false
+			m.toolWriting = ""
 			m.messages = append(m.messages, newSystemMessage("Interrupted."))
 			go func(ch <-chan StreamEvent) {
 				for range ch {
@@ -1544,6 +1556,13 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 		m.messages = append(m.messages, newSystemMessage(
 			fmt.Sprintf("Chat ID: %s  ·  Messages: %d", m.cfg.ChatID, len(m.messages))))
 
+	case input == "/remember" || strings.HasPrefix(input, "/remember "):
+		reply, note := runRememberCommand(strings.TrimSpace(strings.TrimPrefix(input, "/remember")), time.Now(), m.cfg.RememberFn != nil)
+		if note != "" && m.cfg.RememberFn != nil {
+			m.cfg.RememberFn(note)
+		}
+		m.messages = append(m.messages, newSystemMessage(reply))
+
 	case input == "/memory" || strings.HasPrefix(input, "/memory "):
 		m.messages = append(m.messages, newSystemMessage(runMemoryCommand(strings.TrimSpace(strings.TrimPrefix(input, "/memory")))))
 
@@ -1596,12 +1615,14 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 // also work bare (/model lists models, /mcp and /memory list entries) run on
 // the first Enter.
 var slashCommandNeedsArg = map[string]bool{
-	"/resume": true,
-	"/btw":    true,
+	"/resume":   true,
+	"/btw":      true,
+	"/remember": true,
 }
 
-// runMemoryCommand handles the /memory slash command: bare lists active
-// entries, a key shows one, and "delete <key>" removes one. All memory I/O is
+// runMemoryCommand handles the /memory slash command: bare shows the notes
+// files (/remember) and lists active entries, a key shows one, and
+// "delete <key>" removes one. All memory I/O is
 // local-filesystem-only (no network), so this runs synchronously like /tools
 // and /context rather than needing the async cfg.XxxFn + tea.Cmd pattern
 // /mcp, /account, and /usage use for backend calls.
@@ -1610,12 +1631,13 @@ func runMemoryCommand(arg string) string {
 
 	switch {
 	case arg == "":
+		notes := notesListing(".")
 		entries, err := mgr.List()
 		if err != nil {
-			return "Error listing memory: " + err.Error()
+			return notes + "Error listing memory: " + err.Error()
 		}
 		if len(entries) == 0 {
-			return "No memory entries — see docs for memory_write, or `" + app.Current().Name + " memory list`"
+			return notes + "No memory entries — see docs for memory_write, or `" + app.Current().Name + " memory list`"
 		}
 		noun := "entries"
 		if len(entries) == 1 {
@@ -1626,7 +1648,7 @@ func runMemoryCommand(arg string) string {
 		for _, e := range entries {
 			lines = append(lines, fmt.Sprintf("  %s [%s] — %s", e.Key, e.Scope, e.Preview()))
 		}
-		return strings.Join(lines, "\n")
+		return notes + strings.Join(lines, "\n")
 
 	case strings.HasPrefix(arg, "delete "):
 		key := strings.TrimSpace(strings.TrimPrefix(arg, "delete "))
@@ -1643,6 +1665,50 @@ func runMemoryCommand(arg string) string {
 		}
 		return fmt.Sprintf("%s [%s]\n\n%s", entry.Key, entry.Scope, entry.Content)
 	}
+}
+
+// runRememberCommand handles /remember <text> (saved to ~/.bai/memory.md)
+// and /remember --project <text> (saved to .bai/memory.md at the repo root).
+// It returns the reply to show and, once saved, the note for the running
+// session (live: the session takes it).
+func runRememberCommand(arg string, now time.Time, live bool) (reply, note string) {
+	path, where := memory.UserNotesPath(), "your notes"
+	if rest, ok := strings.CutPrefix(arg, "--project"); ok && (rest == "" || rest[0] == ' ') {
+		arg = strings.TrimSpace(rest)
+		path, where = memory.ProjectNotesPath("."), "this project's notes"
+	}
+	if arg == "" {
+		return "Usage: /remember <text>  ·  /remember --project <text>", ""
+	}
+	if err := memory.AppendNote(path, arg, now); err != nil {
+		return "Could not remember that: " + err.Error(), ""
+	}
+	note = strings.Join(strings.Fields(arg), " ")
+	if live {
+		return fmt.Sprintf("Remembered in %s (%s). This session and new ones use it; /memory shows the notes.", where, path), note
+	}
+	return fmt.Sprintf("Remembered in %s (%s). New sessions load it; /memory shows the notes.", where, path), note
+}
+
+// notesListing is the /memory section for the two notes files: each path and
+// its contents, followed by a blank line.
+func notesListing(cwd string) string {
+	var b strings.Builder
+	for _, f := range []struct{ label, path string }{
+		{"Your notes", memory.UserNotesPath()},
+		{"Project notes", memory.ProjectNotesPath(cwd)},
+	} {
+		if f.path == "" {
+			continue
+		}
+		fmt.Fprintf(&b, "%s (%s):\n", f.label, f.path)
+		if n := memory.ReadNotes(f.path, 0); n != "" {
+			b.WriteString(n + "\n\n")
+		} else {
+			b.WriteString("  (none yet: /remember <text>)\n\n")
+		}
+	}
+	return b.String()
 }
 
 // slashSelection is the command Enter or Tab acts on: the one whose name was
@@ -1805,7 +1871,7 @@ func helpText() string {
 		"  Slash commands",
 		"  ─────────────────────────────────",
 		"  /new             Start a fresh session",
-		"  /model [name]    Show or switch model",
+		"  /model [name]    Show or switch model (aliases: auto, fast, think, opus — strongest, slowest)",
 		"  /copy [n|code [n]]  Copy last response, an earlier one, or a code block",
 		"  /retry [--model <name>]  Resend the last message, replacing the response",
 		"  /btw <question>  Ask a quick side question; no tools, not added to the conversation",
@@ -1817,7 +1883,8 @@ func helpText() string {
 		"  /auto            Toggle auto-apply for code tools",
 		"  /plan            Toggle plan mode (read-only tools until exited)",
 		"  /mcp [name]      List or activate MCP servers; /mcp on|off <name> for included ones",
-		"  /memory [key]    List, show, or `delete <key>` a memory entry",
+		"  /remember [--project] <text>  Save a note that every new session loads",
+		"  /memory [key]    Show remembered notes and memory entries; show or `delete <key>` an entry",
 		"  /account         Show account info",
 		"  /usage           Show token usage",
 		"  /theme [mode]    Show or switch the color theme: light, dark or auto",
@@ -2066,6 +2133,7 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
 
 	case "tool_call":
+		m.toolWriting = ""
 		last := m.ensureAssistantMsg()
 		m.messages[last].addToolEvent(ToolEvent{
 			Kind: ToolCall,
@@ -2115,6 +2183,17 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 	case "heartbeat":
 		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
 
+	case "tool_writing":
+		// Progress of a tool call the model is still writing, for the status line.
+		m.toolWriting = ev.Summary
+		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
+
+	case "model_switch":
+		// The session moved to a stronger model; later turns use it too.
+		m.cfg.Model = ev.Model
+		m.messages = append(m.messages, newSystemMessage(ev.Summary))
+		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
+
 	case "approval":
 		// The stream goroutine already created a reply channel; store it.
 		// The stream pump is suspended until handleApprovalKey sends the answer.
@@ -2160,12 +2239,14 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 
 	case "error":
 		m.streaming = false
+		m.toolWriting = ""
 		m.turnFailed = true
 		m.messages = append(m.messages, newSystemMessage("Error: "+ui.ProviderError(ev.ErrMsg)))
 		m.textarea.Focus()
 
 	case "done":
 		m.streaming = false
+		m.toolWriting = ""
 		m.liveUsagePct = 0
 		// Search backwards: a usage_warning system message may have been appended
 		// after the assistant message, so the last entry might not be the assistant.

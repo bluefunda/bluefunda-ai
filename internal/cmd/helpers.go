@@ -62,6 +62,11 @@ func buildContextHistory(cwd string) []codeMessage {
 	if ctx := loadContextFiles(cwd); ctx != "" {
 		history = append(history, codeMessage{Role: "system", Content: ctx})
 	}
+	// The user's /remember notes are their own words: they go with the
+	// instructions, ahead of the agent's memory index.
+	if notes := memory.NotesContext(cwd); notes != "" {
+		history = append(history, codeMessage{Role: "system", Content: notes})
+	}
 	if ctx := addedDirsContext(tools.ExtraRoots()); ctx != "" {
 		history = append(history, codeMessage{Role: "system", Content: ctx})
 	}

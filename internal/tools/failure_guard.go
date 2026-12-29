@@ -19,6 +19,10 @@ type failureGuard struct {
 	pathStreak int
 	lastAt     time.Time
 	now        func() time.Time
+	// tripped records that a failing result carried the note since the
+	// last TakeFailureGuardTripped: the session may switch to a stronger
+	// model when such a turn ends.
+	tripped bool
 }
 
 // failureGuardIdle is the pause after which earlier failures no longer count (a new turn).
@@ -56,11 +60,23 @@ func (g *failureGuard) observe(name string, err error) string {
 	}
 	switch {
 	case g.sameStreak >= 2:
+		g.tripped = true
 		return fmt.Sprintf(failureNote, g.sameStreak)
 	case g.pathStreak >= 3:
+		g.tripped = true
 		return fmt.Sprintf(failureNote, g.pathStreak)
 	}
 	return ""
+}
+
+// TakeFailureGuardTripped reports whether a tool result carried the
+// repeated-failure note since the last call, and clears the record.
+func TakeFailureGuardTripped() bool {
+	failures.mu.Lock()
+	defer failures.mu.Unlock()
+	t := failures.tripped
+	failures.tripped = false
+	return t
 }
 
 // ResetFailureGuard forgets earlier failures (tests, or a caller that knows a turn started).
@@ -69,6 +85,7 @@ func ResetFailureGuard() {
 	defer failures.mu.Unlock()
 	failures.lastTool, failures.sameStreak, failures.pathStreak = "", 0, 0
 	failures.lastAt = time.Time{}
+	failures.tripped = false
 }
 
 func isPathError(err error) bool {

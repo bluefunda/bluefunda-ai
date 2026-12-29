@@ -805,6 +805,51 @@ func TestBuildContextHistory_MemoryOnly(t *testing.T) {
 	}
 }
 
+// TestBuildContextHistory_RememberedNotes loads the /remember notes (user and
+// project) after the project context and before the agent's memory index.
+func TestBuildContextHistory_RememberedNotes(t *testing.T) {
+	dir := t.TempDir()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	baiDir := filepath.Join(dir, ".bai")
+	if err := os.MkdirAll(filepath.Join(baiDir, "memory"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range map[string]string{
+		filepath.Join(baiDir, "context.md"):               "project ctx",
+		filepath.Join(baiDir, "memory", "conventions.md"): "run lint first",
+		filepath.Join(baiDir, "memory.md"):                "- 2026-12-29: deploys go through gitops",
+		filepath.Join(home, ".bai", "memory.md"):          "- 2026-12-29: " + strings.Repeat("old ", 2000) + "\n- 2026-12-29: reply in short bullets",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	history := buildContextHistory(dir)
+	if len(history) != 3 {
+		t.Fatalf("buildContextHistory returned %d messages, want 3 (context, notes, memory index): %+v", len(history), history)
+	}
+	notes := history[1].Content
+	for _, want := range []string{"remember (all projects)", "reply in short bullets", "remember (this project)", "deploys go through gitops"} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("notes lack %q:\n%s", want, notes)
+		}
+	}
+	if strings.Contains(notes, "old old") {
+		t.Error("a notes file over the cap was loaded whole")
+	}
+	if !strings.Contains(history[2].Content, "conventions") {
+		t.Errorf("history[2] = %q, want the memory index last", history[2].Content)
+	}
+}
+
 func TestFindRecentSession_NoChats(t *testing.T) {
 	// Use a testBFF that returns no chats.
 	srv, conn := startTestServerRaw(t, &emptyBFF{})

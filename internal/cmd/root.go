@@ -159,7 +159,7 @@ func init() {
 	rootCmd.Flags().BoolP("version", "v", false, "Print version and exit")
 
 	// Agentic session flags (also registered on the deprecated 'bai code' alias).
-	rootCmd.Flags().StringVarP(&rootModel, "model", "m", "", "Model alias: auto, fast, think, openai, anthropic, ...")
+	rootCmd.Flags().StringVarP(&rootModel, "model", "m", "", "Model alias: auto, fast, think, opus, openai, anthropic, ...")
 	rootCmd.Flags().BoolVar(&rootFast, "fast", false, "Use Groq fast-responder (~300ms)")
 	rootCmd.Flags().BoolVar(&rootThink, "think", false, "Enable extended thinking")
 	rootCmd.Flags().BoolVar(&rootAuto, "auto", false, "Auto-approve all tool calls")

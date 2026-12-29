@@ -699,9 +699,12 @@ func runAgenticSession(args []string) error {
 	defer checkpoints.Close()
 	// pendingShell holds "!" commands the user ran since the last message,
 	// with their output; they go to the model ahead of the next message.
+	// pendingNotes holds /remember notes saved while a turn ran; the next
+	// turn adds them to the context.
 	var (
 		pendingMu    sync.Mutex
 		pendingShell []string
+		pendingNotes []string
 	)
 	// snap is the history as of the last change, for /btw and the footer's
 	// context gauge, which run while a turn owns history.
@@ -709,6 +712,11 @@ func runAgenticSession(args []string) error {
 	snap.publish(history)
 	// --image goes with the first message only.
 	firstImages := codeImages
+	// Repeated failures switch the session to a stronger model, once, unless
+	// the user picked the model.
+	escalator := newModelEscalator(model, sessionEscalationTarget(cfg), codeModel != "")
+	// The previous escalation target, if the router doesn't know the new one.
+	escalator.fallback = escalationModel(escalator.target)
 
 	submitFn := func(cid, mdl, input string, isNew bool) <-chan tui.StreamEvent {
 		// Background runs start only from /agent, never on the model's own
@@ -724,6 +732,8 @@ func runAgenticSession(args []string) error {
 				}
 			}
 		}
+
+		mdl, switchNotice := escalator.beforeTurn(mdl, input)
 
 		// Images pasted into this message (Ctrl+V, /paste), and --image on the first one.
 		pasted := tui.TakeImages()
@@ -741,6 +751,10 @@ func runAgenticSession(args []string) error {
 			// under a running turn.
 			turnMu.Lock()
 			defer turnMu.Unlock()
+			if switchNotice != "" {
+				ch <- tui.StreamEvent{Kind: "model_switch", Model: mdl, Summary: switchNotice}
+			}
+			tools.TakeFailureGuardTripped() // count only this turn's failures
 			// user-prompt-submit hooks (#407) run here, off the TUI's update
 			// loop, since a script may take up to the hook timeout.
 			userMsg, blocked := applyPromptHooks(hookRunner, input)
@@ -761,6 +775,10 @@ func runAgenticSession(args []string) error {
 				userMsg = strings.Join(pendingShell, "\n\n") + "\n\n" + userMsg
 				pendingShell = nil
 			}
+			for _, note := range pendingNotes {
+				history = addRememberedNote(history, note)
+			}
+			pendingNotes = nil
 			pendingMu.Unlock()
 			checkpoints.Begin(input, userMsg, len(history))
 			history = append(history, codeMessage{Role: "user", Content: userMsg, Images: images})
@@ -770,6 +788,15 @@ func runAgenticSession(args []string) error {
 				history, isFirstTurn && isNew, permAllow, permDeny, currentAutoApply, currentPlanMode, sessionAllow,
 				maxTurnsState, maxContextTokens, maxBudgetUSD, sessPath, auditLog, hookRunner, mcpMgr, pluginMgr, p, ch,
 			)
+			if fb, notice := escalator.unavailable(mdl, loopErr); notice != "" {
+				ch <- tui.StreamEvent{Kind: "model_switch", Model: fb, Summary: notice}
+				mdl = fb
+				newHistory, loopErr = agenticLoopTUI(
+					conn, cfg, cid, mdl, currentSchemas,
+					newHistory, false, permAllow, permDeny, currentAutoApply, currentPlanMode, sessionAllow,
+					maxTurnsState, maxContextTokens, maxBudgetUSD, sessPath, auditLog, hookRunner, mcpMgr, pluginMgr, p, ch,
+				)
+			}
 			history = newHistory
 			snap.publish(history)
 			turns++
@@ -780,6 +807,9 @@ func runAgenticSession(args []string) error {
 				if !caigrpc.IsAuthError(loopErr) {
 					ch <- tui.StreamEvent{Kind: "error", ErrMsg: ui.RewriteError(loopErr)}
 				}
+			}
+			if next, notice := escalator.afterTurn(tools.TakeFailureGuardTripped()); notice != "" {
+				ch <- tui.StreamEvent{Kind: "model_switch", Model: next, Summary: notice}
 			}
 			// A failed remote save (from an earlier turn's upload), shown once.
 			if s := activeRemoteSync(); s != nil {
@@ -805,7 +835,7 @@ func runAgenticSession(args []string) error {
 		}
 		prompt := stripPromptContext(history[idx].Content)
 		history = history[:idx]
-		useModel := model
+		useModel := escalator.model()
 		if modelOverride != "" {
 			useModel = modelOverride
 		}
@@ -893,6 +923,17 @@ func runAgenticSession(args []string) error {
 				persistSession(sessPath, history)
 			})
 		},
+		RememberFn: func(note string) {
+			if turnMu.TryLock() { // idle: into the context now
+				history = addRememberedNote(history, note)
+				snap.publish(history)
+				turnMu.Unlock()
+				return
+			}
+			pendingMu.Lock() // a turn owns history: the next turn adds it
+			pendingNotes = append(pendingNotes, note)
+			pendingMu.Unlock()
+		},
 		ShellFn: func(command string) (string, error) {
 			out, err := tools.Bash(command)
 			if err != nil {
@@ -964,7 +1005,7 @@ func runAgenticSession(args []string) error {
 					OwnedBy: mdl.GetOwnedBy(),
 				})
 			}
-			return items, nil
+			return withAliasModels(items), nil
 		},
 		SetAutoApplyFn: func(enabled bool) {
 			autoApplyState = enabled
@@ -1872,6 +1913,7 @@ func pumpCodeStream(
 	})
 	defer watchdog.Stop()
 	tf := &tui.ExportedThinkFilter{}
+	progress := newToolCallProgress()
 	var toolCalls []ui.ToolCallEvent
 	var text strings.Builder
 	chunk := func(s string) {
@@ -1963,6 +2005,17 @@ func pumpCodeStream(
 					ToolName: tc.Name,
 					ToolArgs: tc.Arguments,
 				}
+			}
+
+		case "tool_call_delta":
+			// A tool call the model is still writing: show its tool, target and
+			// size in the status line. The complete call follows as "tool_call".
+			data := ev.GetData()
+			if data == "" {
+				data = ev.GetContent()
+			}
+			if status, ok := progress.add(data); ok {
+				ch <- tui.StreamEvent{Kind: "tool_writing", Summary: status}
 			}
 
 		case "stream_progress":

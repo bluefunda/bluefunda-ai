@@ -53,7 +53,7 @@ Notes to keep across sessions:
 - `/remember --project <text>` adds it to `.bai/memory.md` at the repo root.
 - `/memory` shows both files' paths and contents, plus the agent's memory entries.
 
-Both files are loaded at the start of every session (the newest 4 KB of each), next to `AGENTS.md` / `.bai/context.md`.
+Both files are loaded at the start of every session (the newest 4 KB of each), next to `AGENTS.md` / `.bai/context.md`. A note saved with `/remember` also reaches the running session from its next request on.
 
 ### Long tasks in the background: `/agent`
 

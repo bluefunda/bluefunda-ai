@@ -169,6 +169,10 @@ type SessionConfig struct {
 	// returns its output; the session passes it to the model with the next
 	// message. nil = no shell mode (chat sessions).
 	ShellFn func(command string) (string, error)
+	// RememberFn gives a note just saved with /remember to the running
+	// session, so the model has it from the next request on. nil = new
+	// sessions only.
+	RememberFn func(note string)
 	// NoticesFn returns messages from outside the conversation, e.g.
 	// background agent runs that finished; polled every noticePoll off the
 	// UI goroutine. nil = none.
@@ -1553,7 +1557,11 @@ func (m Model) handleSlashCommand(input string) (tea.Model, tea.Cmd) {
 			fmt.Sprintf("Chat ID: %s  ·  Messages: %d", m.cfg.ChatID, len(m.messages))))
 
 	case input == "/remember" || strings.HasPrefix(input, "/remember "):
-		m.messages = append(m.messages, newSystemMessage(runRememberCommand(strings.TrimSpace(strings.TrimPrefix(input, "/remember")), time.Now())))
+		reply, note := runRememberCommand(strings.TrimSpace(strings.TrimPrefix(input, "/remember")), time.Now(), m.cfg.RememberFn != nil)
+		if note != "" && m.cfg.RememberFn != nil {
+			m.cfg.RememberFn(note)
+		}
+		m.messages = append(m.messages, newSystemMessage(reply))
 
 	case input == "/memory" || strings.HasPrefix(input, "/memory "):
 		m.messages = append(m.messages, newSystemMessage(runMemoryCommand(strings.TrimSpace(strings.TrimPrefix(input, "/memory")))))
@@ -1661,19 +1669,25 @@ func runMemoryCommand(arg string) string {
 
 // runRememberCommand handles /remember <text> (saved to ~/.bai/memory.md)
 // and /remember --project <text> (saved to .bai/memory.md at the repo root).
-func runRememberCommand(arg string, now time.Time) string {
+// It returns the reply to show and, once saved, the note for the running
+// session (live: the session takes it).
+func runRememberCommand(arg string, now time.Time, live bool) (reply, note string) {
 	path, where := memory.UserNotesPath(), "your notes"
 	if rest, ok := strings.CutPrefix(arg, "--project"); ok && (rest == "" || rest[0] == ' ') {
 		arg = strings.TrimSpace(rest)
 		path, where = memory.ProjectNotesPath("."), "this project's notes"
 	}
 	if arg == "" {
-		return "Usage: /remember <text>  ·  /remember --project <text>"
+		return "Usage: /remember <text>  ·  /remember --project <text>", ""
 	}
 	if err := memory.AppendNote(path, arg, now); err != nil {
-		return "Could not remember that: " + err.Error()
+		return "Could not remember that: " + err.Error(), ""
 	}
-	return fmt.Sprintf("Remembered in %s (%s). New sessions load it; /memory shows the notes.", where, path)
+	note = strings.Join(strings.Fields(arg), " ")
+	if live {
+		return fmt.Sprintf("Remembered in %s (%s). This session and new ones use it; /memory shows the notes.", where, path), note
+	}
+	return fmt.Sprintf("Remembered in %s (%s). New sessions load it; /memory shows the notes.", where, path), note
 }
 
 // notesListing is the /memory section for the two notes files: each path and

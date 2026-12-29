@@ -699,9 +699,12 @@ func runAgenticSession(args []string) error {
 	defer checkpoints.Close()
 	// pendingShell holds "!" commands the user ran since the last message,
 	// with their output; they go to the model ahead of the next message.
+	// pendingNotes holds /remember notes saved while a turn ran; the next
+	// turn adds them to the context.
 	var (
 		pendingMu    sync.Mutex
 		pendingShell []string
+		pendingNotes []string
 	)
 	// snap is the history as of the last change, for /btw and the footer's
 	// context gauge, which run while a turn owns history.
@@ -772,6 +775,10 @@ func runAgenticSession(args []string) error {
 				userMsg = strings.Join(pendingShell, "\n\n") + "\n\n" + userMsg
 				pendingShell = nil
 			}
+			for _, note := range pendingNotes {
+				history = addRememberedNote(history, note)
+			}
+			pendingNotes = nil
 			pendingMu.Unlock()
 			checkpoints.Begin(input, userMsg, len(history))
 			history = append(history, codeMessage{Role: "user", Content: userMsg, Images: images})
@@ -915,6 +922,17 @@ func runAgenticSession(args []string) error {
 			return rewind(checkpoints, &history, turn, code, chat, func() {
 				persistSession(sessPath, history)
 			})
+		},
+		RememberFn: func(note string) {
+			if turnMu.TryLock() { // idle: into the context now
+				history = addRememberedNote(history, note)
+				snap.publish(history)
+				turnMu.Unlock()
+				return
+			}
+			pendingMu.Lock() // a turn owns history: the next turn adds it
+			pendingNotes = append(pendingNotes, note)
+			pendingMu.Unlock()
 		},
 		ShellFn: func(command string) (string, error) {
 			out, err := tools.Bash(command)

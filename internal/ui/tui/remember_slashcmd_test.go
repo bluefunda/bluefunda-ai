@@ -61,3 +61,31 @@ func TestRememberSlashCommandNeedsText(t *testing.T) {
 		t.Error("an empty /remember wrote a file")
 	}
 }
+
+func TestRememberSlashCommandGivesTheNoteToTheRunningSession(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	var got []string
+	m := newTestModel("")
+	m.ready = true
+	m.cfg.RememberFn = func(note string) { got = append(got, note) }
+
+	m.textarea.SetValue("/remember  use   pnpm ")
+	nm, _ := m.submitInput()
+	m = nm.(Model)
+	if len(got) != 1 || got[0] != "use pnpm" {
+		t.Fatalf("RememberFn got %q", got)
+	}
+	if !lastMessageContains(m, "This session and new ones use it") {
+		t.Errorf("reply: %+v", m.messages)
+	}
+
+	m.textarea.SetValue("/remember api_key = abcdefghijklmnop1234")
+	nm, _ = m.submitInput()
+	if len(got) != 1 {
+		t.Errorf("a note that wasn't saved reached the session: %q", got)
+	}
+	if !lastMessageContains(nm.(Model), "Could not remember that") {
+		t.Errorf("no refusal shown: %+v", nm.(Model).messages)
+	}
+}

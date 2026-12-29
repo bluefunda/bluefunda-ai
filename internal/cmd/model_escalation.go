@@ -1,11 +1,17 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/bluefunda/bluefunda-ai/internal/config"
+	caigrpc "github.com/bluefunda/bluefunda-ai/internal/grpc"
 )
 
 // stillWrongPhrases are what a user types when the last result still
@@ -47,18 +53,22 @@ type modelEscalator struct {
 	done       bool   // already switched once this session
 	complaints int    // "still wrong" messages in a row
 	current    string // the model the session runs with
+	// fallback is the model to use when the target fails outright (e.g. a
+	// router that doesn't know the alias yet); "" = none. Used once.
+	fallback string
+	fellBack bool
 }
 
 // sessionEscalationTarget is the model a session escalates to: the configured
-// escalation.model (or BAI_ESCALATION_MODEL), else the same default the
-// failed-turn retry escalates to; "" when escalation is off.
+// escalation.model (or BAI_ESCALATION_MODEL), else opus; "" when escalation
+// is off.
 func sessionEscalationTarget(cfg *config.Config) string {
 	m, enabled := cfg.EscalationModel()
 	if !enabled {
 		return ""
 	}
 	if m == "" {
-		m = escalationModel("")
+		m = opusModel
 	}
 	return m
 }
@@ -111,6 +121,41 @@ func (e *modelEscalator) afterTurn(toolsKeptFailing bool) (model, notice string)
 		return e.current, escalationNotice(e.current)
 	}
 	return "", ""
+}
+
+// unavailable is called when a turn on model ended in err. If the session had
+// escalated to model and the error doesn't look like a passing problem (rate
+// limit, context size, auth, a stall, an interrupt), the target is treated as
+// unavailable: the session moves to the fallback, once, and the caller runs
+// the turn again on it. It returns the fallback and the notice, or "", "".
+func (e *modelEscalator) unavailable(model string, err error) (fallback, notice string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.done || e.fellBack || e.fallback == "" || model != e.target || e.current != e.target ||
+		!isModelUnavailableError(err) {
+		return "", ""
+	}
+	e.fellBack = true
+	e.current = e.fallback
+	return e.fallback, fmt.Sprintf("%s isn't available right now; switched to %s for this session instead. /model to change.", model, e.fallback)
+}
+
+// isModelUnavailableError reports an error that could mean the model itself
+// can't be used, as opposed to a passing or unrelated problem.
+func isModelUnavailableError(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, errStreamIdle) ||
+		caigrpc.IsAuthError(err) || isContextWindowError(err) {
+		return false
+	}
+	if st, ok := status.FromError(err); ok {
+		switch st.Code() {
+		case codes.ResourceExhausted, codes.Canceled, codes.Unauthenticated, codes.PermissionDenied:
+			return false
+		}
+	}
+	msg := err.Error()
+	return !strings.Contains(msg, "budget limit") && !strings.Contains(msg, "context too large") &&
+		!strings.Contains(msg, "context window limit")
 }
 
 func (e *modelEscalator) escalateLocked() bool {

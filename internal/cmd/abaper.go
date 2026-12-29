@@ -76,7 +76,7 @@ Run bare to start the interactive agent, or use a subcommand for scripted workfl
 	_ = root.PersistentFlags().MarkHidden("no-color")
 
 	// Interactive session flags, bound to the same state as `bai code`.
-	root.Flags().StringVarP(&codeModel, "model", "m", "", "Model alias: auto, fast, think, ...")
+	root.Flags().StringVarP(&codeModel, "model", "m", "", "Model alias: auto, fast, think, opus, ...")
 	root.Flags().BoolVar(&codeAuto, "auto", false, "Auto-approve all tool calls")
 	root.Flags().StringVar(&codeDir, "dir", ".", "Working directory for file operations")
 	registerAddDirFlag(root.Flags(), &codeAddDirs)

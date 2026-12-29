@@ -1,10 +1,15 @@
 package cmd
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/bluefunda/bluefunda-ai/internal/config"
+	"github.com/bluefunda/bluefunda-ai/internal/ui/tui"
 )
 
 func TestSaysStillWrong(t *testing.T) {
@@ -108,13 +113,70 @@ func TestEscalatorDisabledOrAlreadyOnTarget(t *testing.T) {
 func TestSessionEscalationTarget(t *testing.T) {
 	t.Setenv("BAI_ESCALATION_MODEL", "")
 	off := false
-	if got := sessionEscalationTarget(&config.Config{}); got == "" || got != escalationModel("") {
-		t.Errorf("default target = %q, want the built-in escalation model %q", got, escalationModel(""))
-	}
 	if got := sessionEscalationTarget(&config.Config{Escalation: config.Escalation{Model: "strong"}}); got != "strong" {
 		t.Errorf("configured target = %q", got)
 	}
 	if got := sessionEscalationTarget(&config.Config{Escalation: config.Escalation{Model: "strong", Enabled: &off}}); got != "" {
 		t.Errorf("disabled target = %q", got)
+	}
+}
+
+func TestSessionEscalationTargetDefaultsToOpus(t *testing.T) {
+	t.Setenv("BAI_ESCALATION_MODEL", "")
+	if got := sessionEscalationTarget(&config.Config{}); got != opusModel {
+		t.Errorf("default target = %q, want %q", got, opusModel)
+	}
+}
+
+func TestEscalatorFallsBackWhenTheTargetIsUnavailable(t *testing.T) {
+	e := newModelEscalator("groq", opusModel, false)
+	e.fallback = "previous"
+	unknown := errors.New("stream recv: bluefunda: unknown model \"opus\"")
+
+	// Not escalated yet: an error on the session's own model is left alone.
+	if fb, n := e.unavailable("groq", unknown); fb != "" || n != "" {
+		t.Fatalf("fell back without an escalation: %q %q", fb, n)
+	}
+	if _, n := e.afterTurn(true); n == "" {
+		t.Fatal("expected an escalation")
+	}
+	// A passing problem doesn't count.
+	if fb, _ := e.unavailable(opusModel, status.Error(codes.ResourceExhausted, "slow down")); fb != "" {
+		t.Fatal("a rate limit made the target count as unavailable")
+	}
+	if fb, _ := e.unavailable(opusModel, errStreamIdle); fb != "" {
+		t.Fatal("a stalled stream made the target count as unavailable")
+	}
+	fb, n := e.unavailable(opusModel, unknown)
+	if fb != "previous" || !strings.Contains(n, "switched to previous") {
+		t.Fatalf("fallback = %q %q", fb, n)
+	}
+	if e.model() != "previous" {
+		t.Errorf("session model = %q", e.model())
+	}
+	// The UI now asks for the fallback: not the user's choice, no new switch.
+	if m, n := e.beforeTurn("previous", "hello"); m != "previous" || n != "" || e.explicit {
+		t.Fatalf("after fallback: %q %q explicit=%v", m, n, e.explicit)
+	}
+	if fb, _ := e.unavailable("previous", unknown); fb != "" {
+		t.Fatal("fell back twice")
+	}
+}
+
+func TestEscalatorNoFallbackForAnExplicitOpus(t *testing.T) {
+	e := newModelEscalator(opusModel, opusModel, true) // --model opus
+	e.fallback = "previous"
+	if fb, _ := e.unavailable(opusModel, errors.New("unknown model")); fb != "" {
+		t.Fatal("the user's own pick was replaced")
+	}
+}
+
+func TestWithAliasModels(t *testing.T) {
+	got := withAliasModels([]tui.ModelInfo{{Name: "groq"}})
+	if len(got) != 2 || got[1].Name != opusModel || !strings.Contains(got[1].OwnedBy, "strongest") {
+		t.Fatalf("got %+v", got)
+	}
+	if got := withAliasModels([]tui.ModelInfo{{Name: opusModel, OwnedBy: "server"}}); len(got) != 1 || got[0].OwnedBy != "server" {
+		t.Fatalf("duplicated a listed alias: %+v", got)
 	}
 }

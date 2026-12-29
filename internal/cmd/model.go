@@ -57,6 +57,15 @@ func modelListRPC(conn *caigrpc.Conn, p *ui.Printer) error {
 			m.GetOwnedBy(),
 		})
 	}
+	listed := make(map[string]bool, len(rows))
+	for _, r := range rows {
+		listed[r[0]] = true
+	}
+	for _, a := range aliasModels {
+		if !listed[a.Name] {
+			rows = append(rows, []string{a.Name, "-", a.OwnedBy})
+		}
+	}
 	p.Table(headers, rows)
 	return nil
 }

@@ -1857,7 +1857,7 @@ func helpText() string {
 		"  Slash commands",
 		"  ─────────────────────────────────",
 		"  /new             Start a fresh session",
-		"  /model [name]    Show or switch model",
+		"  /model [name]    Show or switch model (aliases: auto, fast, think, opus — strongest, slowest)",
 		"  /copy [n|code [n]]  Copy last response, an earlier one, or a code block",
 		"  /retry [--model <name>]  Resend the last message, replacing the response",
 		"  /btw <question>  Ask a quick side question; no tools, not added to the conversation",

@@ -121,7 +121,7 @@ var configKeys = map[string]configKeyDef{
 	"escalation.model": {
 		get: func(c *config.Config) string {
 			if c.Escalation.Model == "" {
-				return escalationModel("") // the built-in default
+				return opusModel // the built-in default
 			}
 			return c.Escalation.Model
 		},

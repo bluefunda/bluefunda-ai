@@ -357,7 +357,7 @@ func runChatSession(chatID, initialPrompt, model, mcpServer string) error {
 					OwnedBy: m.GetOwnedBy(),
 				})
 			}
-			return items, nil
+			return withAliasModels(items), nil
 		},
 		MCPActivateFn: func(name string) error {
 			ctx, cancel := caigrpc.ContextWithTimeout()

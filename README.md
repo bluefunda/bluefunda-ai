@@ -37,6 +37,7 @@ bai                                   # open an interactive session
 bai "why is the build failing?"       # start with a prompt
 bai --fast "rename this variable"     # quick, low-latency model
 bai --think "design a retry strategy" # extended reasoning for hard problems
+bai -m opus "untangle this race"      # Opus: strongest, slowest model
 bai --auto "add godoc to all exports" # auto-approve tool calls
 bai --worktree "try a risky refactor" # run in an isolated git worktree
 bai -c                                # resume your most recent session
@@ -273,7 +274,7 @@ defaults:
   model: auto                       # default model
   output: table                     # default output format
 escalation:
-  model: <alias>                    # stronger model to switch to when attempts keep failing (default: the strongest code alias)
+  model: opus                       # stronger model to switch to when attempts keep failing (the default)
   enabled: true                     # false turns the automatic switch off
 ```
 

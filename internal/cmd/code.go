@@ -712,6 +712,8 @@ func runAgenticSession(args []string) error {
 	// Repeated failures switch the session to a stronger model, once, unless
 	// the user picked the model.
 	escalator := newModelEscalator(model, sessionEscalationTarget(cfg), codeModel != "")
+	// The previous escalation target, if the router doesn't know the new one.
+	escalator.fallback = escalationModel(escalator.target)
 
 	submitFn := func(cid, mdl, input string, isNew bool) <-chan tui.StreamEvent {
 		// Background runs start only from /agent, never on the model's own
@@ -779,6 +781,15 @@ func runAgenticSession(args []string) error {
 				history, isFirstTurn && isNew, permAllow, permDeny, currentAutoApply, currentPlanMode, sessionAllow,
 				maxTurnsState, maxContextTokens, maxBudgetUSD, sessPath, auditLog, hookRunner, mcpMgr, pluginMgr, p, ch,
 			)
+			if fb, notice := escalator.unavailable(mdl, loopErr); notice != "" {
+				ch <- tui.StreamEvent{Kind: "model_switch", Model: fb, Summary: notice}
+				mdl = fb
+				newHistory, loopErr = agenticLoopTUI(
+					conn, cfg, cid, mdl, currentSchemas,
+					newHistory, false, permAllow, permDeny, currentAutoApply, currentPlanMode, sessionAllow,
+					maxTurnsState, maxContextTokens, maxBudgetUSD, sessPath, auditLog, hookRunner, mcpMgr, pluginMgr, p, ch,
+				)
+			}
 			history = newHistory
 			snap.publish(history)
 			turns++
@@ -976,7 +987,7 @@ func runAgenticSession(args []string) error {
 					OwnedBy: mdl.GetOwnedBy(),
 				})
 			}
-			return items, nil
+			return withAliasModels(items), nil
 		},
 		SetAutoApplyFn: func(enabled bool) {
 			autoApplyState = enabled

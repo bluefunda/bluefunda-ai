@@ -709,6 +709,9 @@ func runAgenticSession(args []string) error {
 	snap.publish(history)
 	// --image goes with the first message only.
 	firstImages := codeImages
+	// Repeated failures switch the session to a stronger model, once, unless
+	// the user picked the model.
+	escalator := newModelEscalator(model, sessionEscalationTarget(cfg), codeModel != "")
 
 	submitFn := func(cid, mdl, input string, isNew bool) <-chan tui.StreamEvent {
 		// Background runs start only from /agent, never on the model's own
@@ -724,6 +727,8 @@ func runAgenticSession(args []string) error {
 				}
 			}
 		}
+
+		mdl, switchNotice := escalator.beforeTurn(mdl, input)
 
 		// Images pasted into this message (Ctrl+V, /paste), and --image on the first one.
 		pasted := tui.TakeImages()
@@ -741,6 +746,10 @@ func runAgenticSession(args []string) error {
 			// under a running turn.
 			turnMu.Lock()
 			defer turnMu.Unlock()
+			if switchNotice != "" {
+				ch <- tui.StreamEvent{Kind: "model_switch", Model: mdl, Summary: switchNotice}
+			}
+			tools.TakeFailureGuardTripped() // count only this turn's failures
 			// user-prompt-submit hooks (#407) run here, off the TUI's update
 			// loop, since a script may take up to the hook timeout.
 			userMsg, blocked := applyPromptHooks(hookRunner, input)
@@ -781,6 +790,9 @@ func runAgenticSession(args []string) error {
 					ch <- tui.StreamEvent{Kind: "error", ErrMsg: ui.RewriteError(loopErr)}
 				}
 			}
+			if next, notice := escalator.afterTurn(tools.TakeFailureGuardTripped()); notice != "" {
+				ch <- tui.StreamEvent{Kind: "model_switch", Model: next, Summary: notice}
+			}
 			// A failed remote save (from an earlier turn's upload), shown once.
 			if s := activeRemoteSync(); s != nil {
 				if w := s.takeWarning(); w != "" {
@@ -805,7 +817,7 @@ func runAgenticSession(args []string) error {
 		}
 		prompt := stripPromptContext(history[idx].Content)
 		history = history[:idx]
-		useModel := model
+		useModel := escalator.model()
 		if modelOverride != "" {
 			useModel = modelOverride
 		}

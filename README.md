@@ -264,7 +264,19 @@ domain: your-tenant.bluefunda.com   # tenant domain
 defaults:
   model: auto                       # default model
   output: table                     # default output format
+escalation:
+  model: <alias>                    # stronger model to switch to when attempts keep failing (default: the strongest code alias)
+  enabled: true                     # false turns the automatic switch off
 ```
+
+**Stronger model after repeated failures.** In an interactive session, when
+you say the result still doesn't work twice in a row ("still not working",
+"same error", ...) or a turn ends because tool calls kept failing, `bai`
+switches the session to the `escalation.model` once and says so. It never
+does this when you picked the model with `--model` or `/model`. Set it per
+project under `escalation:` in `.bai/settings.yaml`, with
+`bai config set escalation.enabled false`, or with
+`BAI_ESCALATION_MODEL=off`.
 
 | Environment variable | Description |
 |----------------------|-------------|

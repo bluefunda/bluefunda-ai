@@ -279,7 +279,7 @@ type UsageInfo struct {
 // StreamEvent is a discriminated union of all events that can arrive from a
 // gRPC stream. The BubbleTea cmd reads one event from the channel per tick.
 type StreamEvent struct {
-	Kind string // "steered"|"chunk"|"tool_call"|"tool_start"|"tool_progress"|"tool_exec"|"progress"|"heartbeat"|"approval"|"done"|"error"|"rate_limited"|"usage_warning"|"live_usage_pct"
+	Kind string // "steered"|"chunk"|"tool_call"|"tool_start"|"tool_progress"|"tool_exec"|"progress"|"heartbeat"|"approval"|"done"|"error"|"rate_limited"|"usage_warning"|"live_usage_pct"|"model_switch"
 	// chunk
 	Chunk string
 	// tool_call / tool_exec / approval
@@ -312,6 +312,8 @@ type StreamEvent struct {
 	LivePct float64
 	// steered: the ids of the queued messages the running turn took
 	SteerIDs []int
+	// model_switch: the model the session now uses (Summary is the notice)
+	Model string
 }
 
 // SubmitFn opens a gRPC stream for the given input and pumps events into the
@@ -2113,6 +2115,12 @@ func (m *Model) handleStreamEvent(ev StreamEvent) []tea.Cmd {
 		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
 
 	case "heartbeat":
+		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
+
+	case "model_switch":
+		// The session moved to a stronger model; later turns use it too.
+		m.cfg.Model = ev.Model
+		m.messages = append(m.messages, newSystemMessage(ev.Summary))
 		cmds = append(cmds, waitForStreamEvent(m.streamCh, m.streamStop))
 
 	case "approval":

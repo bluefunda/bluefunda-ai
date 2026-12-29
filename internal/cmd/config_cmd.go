@@ -118,11 +118,33 @@ var configKeys = map[string]configKeyDef{
 			return nil
 		},
 	},
+	"escalation.model": {
+		get: func(c *config.Config) string {
+			if c.Escalation.Model == "" {
+				return escalationModel("") // the built-in default
+			}
+			return c.Escalation.Model
+		},
+		set: func(c *config.Config, v string) error { c.Escalation.Model = strings.TrimSpace(v); return nil },
+	},
+	"escalation.enabled": {
+		get: func(c *config.Config) string {
+			return strconv.FormatBool(c.Escalation.Enabled == nil || *c.Escalation.Enabled)
+		},
+		set: func(c *config.Config, v string) error {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return fmt.Errorf("invalid value %q for escalation.enabled — want true or false", v)
+			}
+			c.Escalation.Enabled = &b
+			return nil
+		},
+	},
 }
 
 // validConfigKeys lists configKeys' keys for error messages, in the order
 // they're documented (map iteration order is random).
-const validConfigKeys = "model, output, endpoint, update.check, theme, tui.image_previews, notifications"
+const validConfigKeys = "model, output, endpoint, update.check, theme, tui.image_previews, notifications, escalation.model, escalation.enabled"
 
 func runConfigList(cmd *cobra.Command, args []string) error {
 	cfg := loadConfig()
@@ -136,6 +158,8 @@ func runConfigList(cmd *cobra.Command, args []string) error {
 		{"theme", configKeys["theme"].get(cfg)},
 		{"tui.image_previews", configKeys["tui.image_previews"].get(cfg)},
 		{"notifications", cfg.NotificationMode()},
+		{"escalation.model", configKeys["escalation.model"].get(cfg)},
+		{"escalation.enabled", configKeys["escalation.enabled"].get(cfg)},
 	}
 	defaultProfile := cfg.DefaultProfile
 	if defaultProfile == "" {

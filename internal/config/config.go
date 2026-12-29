@@ -72,6 +72,40 @@ type Config struct {
 	// "desktop" (bell plus an OSC 9 desktop notification). Empty means
 	// desktop. <PREFIX>NOTIFICATIONS (e.g. BAI_NOTIFICATIONS) overrides it.
 	Notifications string `yaml:"notifications,omitempty"`
+	// Escalation controls the switch to a stronger model after repeated
+	// failed attempts in an interactive session. A project's
+	// .bai/settings.yaml escalation block overrides it.
+	Escalation Escalation `yaml:"escalation,omitempty"`
+}
+
+// Escalation is the escalation block in ~/.bai/config.yaml and
+// .bai/settings.yaml:
+//
+//	escalation:
+//	  model: <alias>     # the stronger model to switch to
+//	  enabled: false     # turn the automatic switch off
+type Escalation struct {
+	Model   string `yaml:"model,omitempty"`
+	Enabled *bool  `yaml:"enabled,omitempty"`
+}
+
+// EscalationModel reports the configured model to switch to after repeated
+// failures ("" = the built-in default) and whether escalation is on.
+// <PREFIX>ESCALATION_MODEL (e.g. BAI_ESCALATION_MODEL) overrides the
+// configured model; the value "off" in either place turns escalation off, as
+// does enabled: false.
+func (cfg *Config) EscalationModel() (model string, enabled bool) {
+	if cfg.Escalation.Enabled != nil && !*cfg.Escalation.Enabled {
+		return "", false
+	}
+	model = strings.TrimSpace(app.Getenv("ESCALATION_MODEL"))
+	if model == "" {
+		model = strings.TrimSpace(cfg.Escalation.Model)
+	}
+	if strings.EqualFold(model, "off") {
+		return "", false
+	}
+	return model, true
 }
 
 // ValidTheme reports whether s is a theme value config accepts.
@@ -392,6 +426,8 @@ type ProjectConfig struct {
 	Endpoint   string                     `yaml:"endpoint"`
 	MCPServers map[string]MCPServerConfig `yaml:"mcp_servers"`
 	ABAP       *ABAPSettings              `yaml:"abap,omitempty"`
+	// Escalation overrides the user's escalation settings for this project.
+	Escalation Escalation `yaml:"escalation,omitempty"`
 	// AdditionalDirs are extra directories (repos) the session may work in,
 	// like --add-dir. Relative paths are relative to Dir.
 	AdditionalDirs []string `yaml:"additional_dirs"`
@@ -516,6 +552,12 @@ func (cfg *Config) mergeProject(p *ProjectConfig) {
 	}
 	if p.Endpoint != "" {
 		cfg.BFFURL = p.Endpoint
+	}
+	if p.Escalation.Model != "" {
+		cfg.Escalation.Model = p.Escalation.Model
+	}
+	if p.Escalation.Enabled != nil {
+		cfg.Escalation.Enabled = p.Escalation.Enabled
 	}
 }
 
